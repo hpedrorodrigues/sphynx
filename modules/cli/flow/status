@@ -18,7 +18,7 @@ source "${SPHYNX_NAMESPACE_DIR}/core/status.sh"
 ##?     --collections  Only include collections
 ##?     --materializations  Only include materializations
 ##?     --tests  Only include tests
-##?     -c --connected  Include the status of connected specifications
+##?     --connected  Include the status of connected specifications
 ##?
 ##? Examples:
 ##?     status

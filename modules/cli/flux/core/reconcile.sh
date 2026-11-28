@@ -59,22 +59,17 @@ function sx::flux::reconcile() {
 }
 
 function sx::flux_command::reconcile() {
-  local -r ns="${1}"
-  local -r kind="${2}"
-  local -r name="${3}"
   local -r context="${4:-}"
 
+  local -r ns="${1:-$(sx::k8s::current_namespace "${context}")}"
+  local -r kind="${2}"
+  local -r name="${3}"
+
   local -r flux_type="$(sx::flux::kind_to_type "${kind}")"
-
-  local ns_flag=''
-  if [ -n "${ns}" ]; then
-    ns_flag="--namespace ${ns}"
-  fi
-
   local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
-  sx::log::info "Reconciling ${kind} \"${ns:-default}/${name}\"\n"
+  sx::log::info "Reconciling ${kind} \"${ns}/${name}\"\n"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::flux::cli reconcile ${flux_type} "${name}" ${ns_flag} ${context_flags}
+  sx::flux::cli reconcile ${flux_type} "${name}" --namespace "${ns}" ${context_flags}
 }
