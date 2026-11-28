@@ -10,14 +10,14 @@ function sx::k8s::logs() {
   local -r container="${5:-}"
   local -r all_namespaces="${6:-false}"
   local -r previous_log="${7:-false}"
-  local -r context="${8:-}"
+  local -r context="${8:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
   if [ -n "${namespace}" ] && [ -n "${pod}" ] && [ -n "${container}" ]; then
     sx::k8s_command::logs "${namespace}" "${pod}" "${container}" "${previous_log}" "${context}"
-  elif sx::os::is_command_available 'fzf'; then
+  else
     local -r options="$(
       sx::k8s_command::pod::list "${query}" "${selector}" "${namespace}" "${all_namespaces}" true "${context}"
     )"
@@ -26,8 +26,7 @@ function sx::k8s::logs() {
       sx::log::fatal 'No running pods found'
     fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
+    local -r selected="$(sx::select_one 'Please, choose the pod' 1 <<<"${options}")"
 
     if [ -n "${selected}" ]; then
       local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
@@ -36,31 +35,6 @@ function sx::k8s::logs() {
 
       sx::k8s_command::logs "${ns}" "${name}" "${container_name}" "${previous_log}" "${context}"
     fi
-  else
-    export PS3=$'\n''Please, choose the pod: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s_command::pod::list "${query}" "${selector}" "${namespace}" "${all_namespaces}" false "${context}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No running pods found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r container_name="$(echo "${selected}" | awk '{ print $3 }')"
-
-      sx::k8s_command::logs "${ns}" "${name}" "${container_name}" "${previous_log}" "${context}"
-      break
-    done
   fi
 }
 
@@ -98,27 +72,10 @@ function sx::k8s_command::pod::list() {
   local -r print_header="${5:-false}"
   local -r context="${6:-}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="${query}"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="${query:-.*}"
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -143,17 +100,17 @@ function sx::k8s_command::pod::list() {
 
   local -r now="$(date '+%s')"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
     sx::k8s::cli get pods \
-      ${flags} \
+      "${flags[@]}" \
       --output go-template \
       --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
       | sort -u \
       | grep -vE 'Pending\|ContainerCreating\|Terminating\|CreateContainerConfigError' \
       | grep -E "${query_pattern}" 2>/dev/null \
       | while IFS=',' read -r pod_namespace pod_name container_name pod_status restart_count created_at description; do
-        local pod_age="$(sx::k8s::age "${created_at}" "${now}")"
+        local pod_age
+        pod_age="$(sx::k8s::age "${created_at}" "${now}")"
 
         echo "${pod_namespace},${pod_name},${container_name},${pod_status},${restart_count},${pod_age},${description}"
       done

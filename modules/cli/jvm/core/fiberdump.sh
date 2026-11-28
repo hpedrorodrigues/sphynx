@@ -7,7 +7,7 @@ function sx::jvm::fiberdump() {
   local -r pod="${4:-}"
   local -r container="${5:-}"
   local -r all_namespaces="${6:-false}"
-  local -r context="${7:-}"
+  local -r context="${7:-$(sx::k8s::current_context)}"
   local -r force="${8:-false}"
 
   sx::k8s::check_requirements
@@ -46,7 +46,7 @@ function sx::jvm_command::fiberdump() {
   local -r context="${6:-}"
   local -r force="${7:-false}"
 
-  local -r context_flags="$(sx::jvm::context_flags "${context}")"
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local -r filename="fiberdump-${name}-${timestamp}.txt"
   local -r local_file="./${filename}"

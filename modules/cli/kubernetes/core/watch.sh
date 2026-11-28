@@ -10,34 +10,22 @@ function sx::k8s::watch::resources() {
   local -r interval="${5:-2}"
   local -r output="${6:-default}"
   local -r show_labels="${7:-false}"
-  local -r context="${8:-}"
+  local -r context="${8:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  local flags=''
-  if ${all_namespaces}; then
-    flags+=' --all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    flags+=" --namespace ${namespace}"
-  fi
-
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
   if ${show_labels}; then
-    flags+=' --show-labels'
+    flags+=(--show-labels)
   fi
 
   if [ "${output}" != 'default' ]; then
-    flags+=" --output ${output}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
+    flags+=(--output "${output}")
   fi
 
   # shellcheck disable=SC2086  # intentional word splitting on flags
-  sx::os::watcher "${interval}" ${SX_K8SCTL} get ${resources} ${flags}
+  sx::os::watcher "${interval}" ${SX_K8SCTL} get ${resources} "${flags[@]}"
 }

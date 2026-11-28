@@ -5,52 +5,26 @@ function sx::k8s::shell() {
 
   local -r query="${1:-}"
   local -r use_ssm="${2:-false}"
-  local -r context="${3:-}"
+  local -r context="${3:-$(sx::k8s::current_context)}"
   local -r selector="${4:-}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  if sx::os::is_command_available 'fzf'; then
-    local -r options="$(sx::k8s::nodes "${query}" true "${context}" "${selector}")"
+  local -r options="$(sx::k8s::nodes "${query}" true "${context}" "${selector}")"
 
-    if [ -z "${options}" ]; then
-      sx::log::fatal 'No nodes found'
+  if [ -z "${options}" ]; then
+    sx::log::fatal 'No nodes found'
+  fi
+
+  local -r selected="$(sx::select_one 'Please, choose the node' 1 <<<"${options}")"
+
+  if [ -n "${selected}" ]; then
+    if ${use_ssm}; then
+      sx::k8s_command::ssm "${selected}" "${context}"
+    else
+      sx::k8s_command::shell "${selected}" "${context}"
     fi
-
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
-
-    if [ -n "${selected}" ]; then
-      if ${use_ssm}; then
-        sx::k8s_command::ssm "${selected}" "${context}"
-      else
-        sx::k8s_command::shell "${selected}" "${context}"
-      fi
-    fi
-  else
-    export PS3=$'\n''Please, choose the node: '$'\n'
-
-    local options
-    readarray -t options < <(sx::k8s::nodes "${query}" false "${context}" "${selector}")
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No nodes found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      if ${use_ssm}; then
-        sx::k8s_command::ssm "${selected}" "${context}"
-      else
-        sx::k8s_command::shell "${selected}" "${context}"
-      fi
-      break
-    done
   fi
 }
 
@@ -60,11 +34,7 @@ function sx::k8s_command::ssm() {
   local -r node_name="$(echo "${1}" | awk '{ print $1 }')"
   local -r context="${2:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r provider_id="$(
@@ -89,11 +59,7 @@ function sx::k8s_command::shell() {
   local -r node_name="$(echo "${1}" | awk '{ print $1 }')"
   local -r context="${2:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local -r image_name='alpine'
   local -r container_name='sphynx-shell'

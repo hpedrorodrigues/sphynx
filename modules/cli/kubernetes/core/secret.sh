@@ -10,7 +10,7 @@ function sx::k8s::secret() {
   local -r all_namespaces="${4:-false}"
   local -r list="${5:-false}"
   local -r key="${6:-}"
-  local -r context="${7:-}"
+  local -r context="${7:-$(sx::k8s::current_context)}"
   local -r selector="${8:-}"
 
   sx::k8s::validate_context "${context}"
@@ -22,7 +22,7 @@ function sx::k8s::secret() {
     sx::k8s_command::secret "${ns}" "${exact}" "${key}" "${context}"
   elif ${list}; then
     sx::k8s_command::secret::list "${query}" "${namespace}" "${all_namespaces}" true "${context}" "${selector}"
-  elif sx::os::is_command_available 'fzf'; then
+  else
     local -r options="$(
       sx::k8s_command::secret::list "${query}" "${namespace}" "${all_namespaces}" true "${context}" "${selector}"
     )"
@@ -31,8 +31,7 @@ function sx::k8s::secret() {
       sx::log::fatal 'No resources found'
     fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
+    local -r selected="$(sx::select_one 'Please, choose the resource' 1 <<<"${options}")"
 
     if [ -n "${selected}" ]; then
       local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
@@ -40,30 +39,6 @@ function sx::k8s::secret() {
 
       sx::k8s_command::secret "${ns}" "${name}" "${key}" "${context}"
     fi
-  else
-    export PS3=$'\n''Please, choose the resource: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s_command::secret::list "${query}" "${namespace}" "${all_namespaces}" false "${context}" "${selector}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No resources found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $2 }')"
-
-      sx::k8s_command::secret "${ns}" "${name}" "${key}" "${context}"
-      break
-    done
   fi
 }
 
@@ -75,29 +50,12 @@ function sx::k8s_command::secret::list() {
   local -r context="${5:-}"
   local -r selector="${6:-}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="${query}"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="${query:-.*}"
 
   local -r template='
   {{range .items}}
@@ -109,13 +67,14 @@ function sx::k8s_command::secret::list() {
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
     sx::k8s::cli ${context_flags} get secrets \
-      ${flags} \
+      "${flags[@]}" \
       --output='go-template' \
       --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
       | sort -u \
       | grep -E "${query_pattern}" 2>/dev/null \
       | while IFS=',' read -r secret_namespace secret_name secret_type created_at; do
-        local secret_age="$(sx::k8s::age "${created_at}" "${now}")"
+        local secret_age
+        secret_age="$(sx::k8s::age "${created_at}" "${now}")"
 
         echo "${secret_namespace},${secret_name},${secret_type},${secret_age}"
       done
@@ -137,11 +96,7 @@ function sx::k8s_command::secret() {
   local -r key="${3:-}"
   local -r context="${4:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -177,7 +132,8 @@ function sx::k8s_command::secret() {
     local -r result="$(
       echo "${data}" \
         | while IFS=$'\t' read -r secret_key encoded_value; do
-          local decoded_value="$(printf '%s' "${encoded_value}" | base64 --decode)"
+          local decoded_value
+          decoded_value="$(printf '%s' "${encoded_value}" | base64 --decode)"
           decoded_value="${decoded_value//$'\t'/\\t}"
           decoded_value="${decoded_value//$'\n'/\\n}"
 

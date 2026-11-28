@@ -8,7 +8,7 @@ function sx::jvm::nativememory() {
   local -r container="${5:-}"
   local -r level="${6:-summary}"
   local -r all_namespaces="${7:-false}"
-  local -r context="${8:-}"
+  local -r context="${8:-$(sx::k8s::current_context)}"
   local -r image="${9:-}"
 
   sx::k8s::check_requirements
@@ -69,7 +69,7 @@ function sx::jvm_command::nativememory() {
   local -r jdk_container="${7:-}"
   local -r level="${8}"
 
-  local -r context_flags="$(sx::jvm::context_flags "${context}")"
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local -r filename="nativememory-${name}-${timestamp}.txt"
   local -r local_file="./${filename}"

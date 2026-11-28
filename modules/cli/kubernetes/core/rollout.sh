@@ -13,50 +13,22 @@ function sx::k8s::rollout() {
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  if sx::os::is_command_available 'fzf'; then
-    local -r options="$(
-      sx::k8s::rollout::resources "${query}" "${namespace}" "${all_namespaces}" true "${context}" "${selector}"
-    )"
+  local -r options="$(
+    sx::k8s::rollout::resources "${query}" "${namespace}" "${all_namespaces}" true "${context}" "${selector}"
+  )"
 
-    if [ -z "${options}" ]; then
-      sx::log::fatal 'No resources found'
-    fi
+  if [ -z "${options}" ]; then
+    sx::log::fatal 'No resources found'
+  fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
+  local -r selected="$(sx::select_one 'Please, choose the resource' 1 <<<"${options}")"
 
-    if [ -n "${selected}" ]; then
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $3 }')"
+  if [ -n "${selected}" ]; then
+    local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
+    local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
+    local -r name="$(echo "${selected}" | awk '{ print $3 }')"
 
-      sx::k8s_command::rollout "${action}" "${ns}" "${kind}" "${name}" "${context}"
-    fi
-  else
-    export PS3=$'\n''Please, choose the resource: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s::rollout::resources "${query}" "${namespace}" "${all_namespaces}" false "${context}" "${selector}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No resources found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $3 }')"
-
-      sx::k8s_command::rollout "${action}" "${ns}" "${kind}" "${name}" "${context}"
-      break
-    done
+    sx::k8s_command::rollout "${action}" "${ns}" "${kind}" "${name}" "${context}"
   fi
 }
 
@@ -86,11 +58,7 @@ function sx::k8s_command::rollout() {
   local -r name="${4}"
   local -r context="${5:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   sx::k8s::cli ${context_flags} rollout "${action}" --namespace "${ns}" "${kind}" "${name}"
@@ -100,7 +68,7 @@ function sx::k8s::rollout::restart() {
   local -r query="${1:-}"
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
-  local -r context="${4:-}"
+  local -r context="${4:-$(sx::k8s::current_context)}"
   local -r selector="${5:-}"
 
   sx::k8s::rollout 'restart' \
@@ -115,7 +83,7 @@ function sx::k8s::rollout::status() {
   local -r query="${1:-}"
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
-  local -r context="${4:-}"
+  local -r context="${4:-$(sx::k8s::current_context)}"
   local -r selector="${5:-}"
 
   sx::k8s::rollout 'status' \
@@ -130,7 +98,7 @@ function sx::k8s::rollout::history() {
   local -r query="${1:-}"
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
-  local -r context="${4:-}"
+  local -r context="${4:-$(sx::k8s::current_context)}"
   local -r selector="${5:-}"
 
   sx::k8s::rollout 'history' \

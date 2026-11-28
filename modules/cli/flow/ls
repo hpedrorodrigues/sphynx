@@ -20,7 +20,7 @@ source "${SPHYNX_NAMESPACE_DIR}/core/ls.sh"
 ##?     --collections  Only include collections
 ##?     --materializations  Only include materializations
 ##?     --tests  Only include tests
-##?     -f --flows  Include the data-flows of each specification
+##?     --flows  Include the data-flows of each specification
 ##?
 ##? Examples:
 ##?     ls

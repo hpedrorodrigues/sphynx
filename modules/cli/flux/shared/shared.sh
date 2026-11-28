@@ -19,24 +19,15 @@ function sx::flux::resources() {
   local -r query="${1:-}"
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
+  local -r context="${4:-}"
 
-  if ${all_namespaces}; then
-    local -r flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local -r flags="--namespace ${namespace}"
-  else
-    local -r flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" '' "${context}")
 
-  if [ -n "${query}" ]; then
-    local -r selector="$(echo "${query}" | sx::string::lowercase)"
-  else
-    local -r selector='.*'
-  fi
+  local -r selector="$(sx::string::lowercase "${query:-.*}")"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   sx::k8s::cli get "${SX_FLUX_RESOURCES}" \
-    ${flags} \
+    "${flags[@]}" \
     --output custom-columns=NAMESPACE:.metadata.namespace,KIND:.kind,NAME:.metadata.name \
     --no-headers 2>/dev/null \
     | sx::string::lowercase \
@@ -47,24 +38,15 @@ function sx::flux::suspended_resources() {
   local -r query="${1:-}"
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
+  local -r context="${4:-}"
 
-  if ${all_namespaces}; then
-    local -r flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local -r flags="--namespace ${namespace}"
-  else
-    local -r flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" '' "${context}")
 
-  if [ -n "${query}" ]; then
-    local -r selector="$(echo "${query}" | sx::string::lowercase)"
-  else
-    local -r selector='.*'
-  fi
+  local -r selector="$(sx::string::lowercase "${query:-.*}")"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   sx::k8s::cli get "${SX_FLUX_RESOURCES}" \
-    ${flags} \
+    "${flags[@]}" \
     --output custom-columns=NAMESPACE:.metadata.namespace,KIND:.kind,NAME:.metadata.name,SUSPENDED:.spec.suspend \
     --no-headers 2>/dev/null \
     | sx::string::lowercase \

@@ -15,7 +15,7 @@ function sx::k8s::port_forward() {
   local -r random_port="${5:-false}"
   local -r user_port="${6:-}"
   local -r retry="${7:-false}"
-  local -r context="${8:-}"
+  local -r context="${8:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
@@ -25,68 +25,31 @@ function sx::k8s::port_forward() {
     sx::log::fatal "Invalid port provided: \"${user_port}\". Valid range \"${min_port_number}..${max_port_number}\"."
   fi
 
-  if sx::os::is_command_available 'fzf'; then
-    local -r options="$(
-      sx::k8s::resources_and_ports "${query}" "${selector}" "${namespace}" "${all_namespaces}" "${context}"
-    )"
+  local -r options="$(
+    sx::k8s::resources_and_ports "${query}" "${selector}" "${namespace}" "${all_namespaces}" "${context}"
+  )"
 
-    if [ -z "${options}" ]; then
-      sx::log::fatal 'No resources found'
-    fi
+  if [ -z "${options}" ]; then
+    sx::log::fatal 'No resources found'
+  fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf ${SX_FZF_ARGS})"
+  local -r selected="$(sx::select_one 'Please, choose the resource' <<<"${options}")"
 
-    if [ -n "${selected}" ]; then
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $3 }')"
-      local -r port="$(echo "${selected}" | awk '{ print $4 }')"
+  if [ -n "${selected}" ]; then
+    local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
+    local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
+    local -r name="$(echo "${selected}" | awk '{ print $3 }')"
+    local -r port="$(echo "${selected}" | awk '{ print $4 }')"
 
-      sx::k8s_command::port_forward \
-        "${ns}" \
-        "${kind}" \
-        "${name}" \
-        "${port}" \
-        "${random_port}" \
-        "${user_port}" \
-        "${retry}" \
-        "${context}"
-    fi
-  else
-    export PS3=$'\n''Please, choose the resource: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s::resources_and_ports "${query}" "${selector}" "${namespace}" "${all_namespaces}" "${context}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No resources found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $3 }')"
-      local -r port="$(echo "${selected}" | awk '{ print $4 }')"
-
-      sx::k8s_command::port_forward \
-        "${ns}" \
-        "${kind}" \
-        "${name}" \
-        "${port}" \
-        "${random_port}" \
-        "${user_port}" \
-        "${retry}" \
-        "${context}"
-      break
-    done
+    sx::k8s_command::port_forward \
+      "${ns}" \
+      "${kind}" \
+      "${name}" \
+      "${port}" \
+      "${random_port}" \
+      "${user_port}" \
+      "${retry}" \
+      "${context}"
   fi
 }
 
@@ -97,27 +60,10 @@ function sx::k8s::resources_and_ports() {
   local -r all_namespaces="${4:-false}"
   local -r context="${5:-}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="${query}"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="${query:-.*}"
 
   # shellcheck disable=SC2016  # expressions don't expand in single quotes
   local -r pods_template='
@@ -161,18 +107,17 @@ function sx::k8s::resources_and_ports() {
     {{end}}
   {{end}}'
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r output="$(
     sx::k8s::cli get services \
-      ${flags} \
+      "${flags[@]}" \
       --output go-template \
       --template="$(sx::k8s::clear_template "${services_template}")" &
     sx::k8s::cli get deployments \
-      ${flags} \
+      "${flags[@]}" \
       --output go-template \
       --template="$(sx::k8s::clear_template "${deployments_template}")" &
     sx::k8s::cli get pods \
-      ${flags} \
+      "${flags[@]}" \
       --output go-template \
       --template="$(sx::k8s::clear_template "${pods_template}")" &
     wait
@@ -235,11 +180,7 @@ function sx::k8s_command::port_forward() {
       fi
     done
   else
-    if [ -n "${context}" ]; then
-      local -r context_flags="--context ${context}"
-    else
-      local -r context_flags=''
-    fi
+    local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
     # shellcheck disable=SC2086  # quote this to prevent word splitting
     sx::k8s::cli ${context_flags} port-forward \

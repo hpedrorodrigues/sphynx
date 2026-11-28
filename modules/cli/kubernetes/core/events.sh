@@ -9,7 +9,7 @@ function sx::k8s::events() {
   local -r list="${4:-false}"
   local -r warnings="${5:-false}"
   local -r watch="${6:-false}"
-  local -r context="${7:-}"
+  local -r context="${7:-$(sx::k8s::current_context)}"
   local -r selector="${8:-}"
 
   sx::k8s::validate_context "${context}"
@@ -17,7 +17,7 @@ function sx::k8s::events() {
 
   if ${list}; then
     sx::k8s_command::events "${namespace}" "${all_namespaces}" '' '' "${warnings}" "${watch}" "${context}"
-  elif sx::os::is_command_available 'fzf'; then
+  else
     local -r options="$(
       sx::k8s::resources "${query}" "${namespace}" "${all_namespaces}" true "${context}" "${selector}"
     )"
@@ -26,8 +26,7 @@ function sx::k8s::events() {
       sx::log::fatal 'No resources found'
     fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
+    local -r selected="$(sx::select_one 'Please, choose the resource' 1 <<<"${options}")"
 
     if [ -n "${selected}" ]; then
       local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
@@ -36,31 +35,6 @@ function sx::k8s::events() {
 
       sx::k8s_command::events "${ns}" 'false' "${kind}" "${name}" "${warnings}" "${watch}" "${context}"
     fi
-  else
-    export PS3=$'\n''Please, choose the resource: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s::resources "${query}" "${namespace}" "${all_namespaces}" false "${context}" "${selector}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No resources found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r kind="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $3 }')"
-
-      sx::k8s_command::events "${ns}" 'false' "${kind}" "${name}" "${warnings}" "${watch}" "${context}"
-      break
-    done
   fi
 }
 
@@ -73,16 +47,8 @@ function sx::k8s_command::events() {
   local -r watch="${6:-false}"
   local -r context="${7:-}"
 
-  local flags=''
-  if ${all_namespaces}; then
-    flags+=' --all-namespaces'
-  elif [ -n "${ns}" ]; then
-    flags+=" --namespace ${ns}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${ns}" "${all_namespaces}" '' "${context}")
 
   local field_selector=''
   if [ -n "${kind}" ] && [ -n "${name}" ]; then
@@ -98,19 +64,18 @@ function sx::k8s_command::events() {
   fi
 
   if [ -n "${field_selector}" ]; then
-    flags+=" --field-selector ${field_selector}"
+    flags+=(--field-selector "${field_selector}")
   fi
 
   if ${watch}; then
-    flags+=' --watch'
+    flags+=(--watch)
   else
-    flags+=' --sort-by=.lastTimestamp'
+    flags+=(--sort-by=.lastTimestamp)
   fi
 
   if [ -n "${kind}" ] && [ -n "${name}" ]; then
     sx::log::info "Showing events for ${kind} \"${ns}/${name}\"\n"
   fi
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli get events ${flags}
+  sx::k8s::cli get events "${flags[@]}"
 }

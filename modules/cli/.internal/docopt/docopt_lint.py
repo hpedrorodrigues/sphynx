@@ -8,6 +8,7 @@ Conventions enforced (see also `sx <namespace> <command> --help`):
   starting with the command name (no wrapped/continuation lines)
 - an "Options:" section whenever usage references options, documenting every
   long option used in usage and containing no entry that usage never uses
+- no option alias (short or long) declared by more than one "Options:" entry
 - an "Examples:" section where every plain invocation parses against the
   template
 - no reserved global flag (--help/--raw/--github) redefined by the template
@@ -120,6 +121,16 @@ def lint_options(problems, options, usage_options):
     for head, aliases in entries:
         if not aliases & usage_options:
             problems.append("options entry %r is never referenced in usage" % head)
+
+    seen = set()
+    duplicated = set()
+    for _, aliases in entries:
+        duplicated.update(aliases & seen)
+        seen.update(aliases)
+    for alias in sorted(duplicated):
+        problems.append(
+            'option %r is declared by more than one "Options:" entry' % alias
+        )
 
     return declared
 

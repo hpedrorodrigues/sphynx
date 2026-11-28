@@ -21,14 +21,14 @@ function sx::k8s::prof() {
   local -r timeout="${9:-10m}"
   local -r image="${10:-}"
   local -r extra_flags="${11:-}"
-  local -r context="${12:-}"
+  local -r context="${12:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
   if [ -n "${namespace}" ] && [ -n "${pod}" ] && [ -n "${container}" ]; then
     sx::k8s_command::prof "${namespace}" "${pod}" "${container}" "${non_root}" "${keep_jobs}" "${timeout}" "${image}" "${extra_flags}" "${context}"
-  elif sx::os::is_command_available 'fzf'; then
+  else
     local -r options="$(
       sx::k8s::running_pods "${query}" "${selector}" "${namespace}" "${all_namespaces}" true "${context}"
     )"
@@ -37,8 +37,7 @@ function sx::k8s::prof() {
       sx::log::fatal 'No running pods found'
     fi
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    local -r selected="$(echo -e "${options}" | fzf --header-lines 1 ${SX_FZF_ARGS})"
+    local -r selected="$(sx::select_one 'Please, choose the pod' 1 <<<"${options}")"
 
     if [ -n "${selected}" ]; then
       local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
@@ -47,31 +46,6 @@ function sx::k8s::prof() {
 
       sx::k8s_command::prof "${ns}" "${name}" "${container_name}" "${non_root}" "${keep_jobs}" "${timeout}" "${image}" "${extra_flags}" "${context}"
     fi
-  else
-    export PS3=$'\n''Please, choose the pod: '$'\n'
-
-    local options
-    readarray -t options < <(
-      sx::k8s::running_pods "${query}" "${selector}" "${namespace}" "${all_namespaces}" false "${context}"
-    )
-
-    if [ "${#options[@]}" -eq 0 ]; then
-      sx::log::fatal 'No running pods found'
-    fi
-
-    select selected in "${options[@]}"; do
-      if [ -z "${selected}" ]; then
-        sx::log::err "Invalid option \"${REPLY}\". Please, type the number of the desired option."
-        continue
-      fi
-
-      local -r ns="$(echo "${selected}" | awk '{ print $1 }')"
-      local -r name="$(echo "${selected}" | awk '{ print $2 }')"
-      local -r container_name="$(echo "${selected}" | awk '{ print $3 }')"
-
-      sx::k8s_command::prof "${ns}" "${name}" "${container_name}" "${non_root}" "${keep_jobs}" "${timeout}" "${image}" "${extra_flags}" "${context}"
-      break
-    done
   fi
 }
 
@@ -80,7 +54,7 @@ function sx::k8s::prof::cleanup() {
 
   local -r namespace="${1:-}"
   local -r all_namespaces="${2:-false}"
-  local -r context="${3:-}"
+  local -r context="${3:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
@@ -90,7 +64,8 @@ function sx::k8s::prof::cleanup() {
   elif [ -n "${namespace}" ]; then
     local flags="--namespace ${namespace}"
   else
-    local flags="--namespace $(sx::k8s::current_namespace "${context}")"
+    local flags
+    flags="--namespace $(sx::k8s::current_namespace "${context}")"
   fi
 
   if [ -n "${context}" ]; then
@@ -150,11 +125,7 @@ function sx::k8s_command::prof() {
 
   # kubectl breaks plugin dispatch when global flags precede the plugin name,
   # so the context must be passed to kubectl-prof itself
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local exit_code=0
 
@@ -188,11 +159,7 @@ function sx::k8s_command::prof::cleanup_orphaned_jobs() {
   local -r name="${2}"
   local -r context="${3:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # kubectl-prof only deletes its job on success. This run's jobs are matched by the target pod UID
   # shellcheck disable=SC2086  # quote this to prevent word splitting
@@ -231,11 +198,7 @@ function sx::k8s_command::prof::fix_permissions() {
   local -r image="${4:-ghcr.io/hpedrorodrigues/debug}"
   local -r context="${5:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local -r debugger_container="profiler-fix-$(uuidgen | cut -d '-' -f 1 | tr '[:upper:]' '[:lower:]')"
   local -r custom_profile_path="$(mktemp -t partial_container_spec || echo '/tmp/partial_container_spec.yaml')"

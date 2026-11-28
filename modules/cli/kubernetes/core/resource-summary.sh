@@ -7,32 +7,15 @@ function sx::k8s::pods::resource_summary() {
   local -r namespace="${2:-}"
   local -r all_namespaces="${3:-false}"
   local -r selector="${4:-}"
-  local -r context="${5:-}"
+  local -r context="${5:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="$(echo "${query}" | sx::string::lowercase)"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="$(sx::string::lowercase "${query:-.*}")"
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -61,20 +44,18 @@ function sx::k8s::pods::resource_summary() {
     {{end}}
   {{end}}'
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r raw_pod_output="$(
     sx::k8s::cli get pods \
-      ${flags} \
+      "${flags[@]}" \
       --output go-template \
       --template="$(sx::k8s::clear_template "${template}")" \
       | sort -u \
       | sx::string::lowercase \
       | grep -E "${query_pattern}" 2>/dev/null
   )"
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r top_output="$(
     sx::k8s::cli top pods \
-      ${flags} \
+      "${flags[@]}" \
       --containers \
       --no-headers 2>/dev/null
   )"
@@ -85,16 +66,25 @@ function sx::k8s::pods::resource_summary() {
 
   local resources='NAMESPACE,POD,CONTAINER,CPU (USAGE),CPU (REQUEST),CPU (LIMIT),MEMORY (USAGE),MEMORY (REQUEST),MEMORY (LIMIT)\n\n'
   while IFS='' read -r pod_output; do
-    local pod_name="$(echo "${pod_output}" | awk -F ',' '{ print $2 }')"
-    local container_name="$(echo "${pod_output}" | grep "${pod_name}" | awk -F ',' '{ print $3 }')"
-    local container_top_output="$(echo -e "${top_output}" | grep "${pod_name} " | grep " ${container_name} ")"
+    local pod_namespace pod_name container_name container_top_output cpu_usage memory_usage
+    pod_namespace="$(echo "${pod_output}" | awk -F ',' '{ print $1 }')"
+    pod_name="$(echo "${pod_output}" | awk -F ',' '{ print $2 }')"
+    container_name="$(echo "${pod_output}" | awk -F ',' '{ print $3 }')"
 
     if ${all_namespaces}; then
-      local cpu_usage="$(echo -e "${container_top_output}" | awk '{ print $4 }')"
-      local memory_usage="$(echo -e "${container_top_output}" | awk '{ print $5 }')"
+      container_top_output="$(
+        awk -v pod_namespace="${pod_namespace}" -v pod_name="${pod_name}" -v container_name="${container_name}" \
+          '$1 == pod_namespace && $2 == pod_name && $3 == container_name' <<<"${top_output}"
+      )"
+      cpu_usage="$(echo -e "${container_top_output}" | awk '{ print $4 }')"
+      memory_usage="$(echo -e "${container_top_output}" | awk '{ print $5 }')"
     else
-      local cpu_usage="$(echo -e "${container_top_output}" | awk '{ print $3 }')"
-      local memory_usage="$(echo -e "${container_top_output}" | awk '{ print $4 }')"
+      container_top_output="$(
+        awk -v pod_name="${pod_name}" -v container_name="${container_name}" \
+          '$1 == pod_name && $2 == container_name' <<<"${top_output}"
+      )"
+      cpu_usage="$(echo -e "${container_top_output}" | awk '{ print $3 }')"
+      memory_usage="$(echo -e "${container_top_output}" | awk '{ print $4 }')"
     fi
 
     if [ -z "${cpu_usage}" ]; then
@@ -124,38 +114,38 @@ function sx::k8s::resource_summary::watch() {
   local -r namespace="${4:-}"
   local -r all_namespaces="${5:-false}"
   local -r selector="${6:-}"
-  local -r context="${7:-}"
+  local -r context="${7:-$(sx::k8s::current_context)}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  local args=''
+  local args=()
   if ${pods}; then
-    args='pods'
+    args+=(pods)
 
     if ${all_namespaces}; then
-      args+=' --all-namespaces'
+      args+=(--all-namespaces)
     elif [ -n "${namespace}" ]; then
-      args+=" --namespace ${namespace}"
+      args+=(--namespace "${namespace}")
     fi
 
     if [ -n "${selector}" ]; then
-      args+=" --selector ${selector}"
+      args+=(--selector "${selector}")
     fi
   else
-    args='nodes'
+    args+=(nodes)
 
     if [ -n "${selector}" ]; then
-      args+=" --selector ${selector}"
+      args+=(--selector "${selector}")
     fi
   fi
 
   if [ -n "${query}" ]; then
-    args+=" ${query}"
+    args+=("${query}")
   fi
 
   if [ -n "${context}" ]; then
-    args+=" --context ${context}"
+    args+=(--context "${context}")
   fi
 
   if sx::os::is_command_available "${SPHYNX_EXEC_NAME}"; then
@@ -164,34 +154,29 @@ function sx::k8s::resource_summary::watch() {
     local -r sphynx_command="${SPHYNX_EXEC}"
   fi
 
-  # shellcheck disable=SC2086  # intentional word splitting on flags
-  sx::os::watcher "${interval}" "${sphynx_command}" kubernetes resource-summary ${args}
+  sx::os::watcher "${interval}" "${sphynx_command}" kubernetes resource-summary "${args[@]}"
 }
 
 function sx::k8s::nodes::resource_summary() {
   sx::k8s::check_requirements
 
   local -r query="${1:-}"
-  local -r context="${2:-}"
+  local -r context="${2:-$(sx::k8s::current_context)}"
   local -r selector="${3:-}"
 
   sx::k8s::validate_context "${context}"
   sx::k8s::ensure_api_access "${context}"
 
-  local flags=''
+  local flags=()
   if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
+    flags+=(--context "${context}")
   fi
 
   if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
+    flags+=(--selector "${selector}")
   fi
 
-  if [ -n "${query}" ]; then
-    local -r query_pattern="$(echo "${query}" | sx::string::lowercase)"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="$(sx::string::lowercase "${query:-.*}")"
 
   local -r template='
   {{range .items}}
@@ -205,25 +190,24 @@ function sx::k8s::nodes::resource_summary() {
     {{.status.nodeInfo.kernelVersion}}{{"\n"}}
   {{end}}'
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r raw_node_output="$(
-    sx::k8s::cli ${flags} get nodes \
+    sx::k8s::cli "${flags[@]}" get nodes \
       --output go-template \
       --template="$(sx::k8s::clear_template "${template}")" \
       | sort -u \
       | sx::string::lowercase \
       | grep -E "${query_pattern}" 2>/dev/null
   )"
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  local -r top_output="$(sx::k8s::cli ${flags} top nodes --no-headers 2>/dev/null)"
+  local -r top_output="$(sx::k8s::cli "${flags[@]}" top nodes --no-headers 2>/dev/null)"
 
   local resources='NODE,CPU (USAGE),CPU (CAPACITY),MEMORY (USAGE),MEMORY (CAPACITY),RUNTIME,OS,IMAGE,ARCH,KERNEL\n\n'
   while IFS='' read -r node_output; do
-    local node_name="$(echo "${node_output}" | awk -F ',' '{ print $1 }')"
-    local node_top_output="$(echo -e "${top_output}" | grep "${node_name}")"
+    local node_name node_top_output cpu_usage memory_usage
+    node_name="$(echo "${node_output}" | awk -F ',' '{ print $1 }')"
+    node_top_output="$(awk -v node_name="${node_name}" '$1 == node_name' <<<"${top_output}")"
 
-    local cpu_usage="$(echo -e "${node_top_output}" | awk '{ print $2 }')"
-    local memory_usage="$(echo -e "${node_top_output}" | awk '{ print $4 }')"
+    cpu_usage="$(echo -e "${node_top_output}" | awk '{ print $2 }')"
+    memory_usage="$(echo -e "${node_top_output}" | awk '{ print $4 }')"
 
     if [ -z "${cpu_usage}" ]; then
       local cpu='<unknown>'

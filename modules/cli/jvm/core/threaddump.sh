@@ -7,7 +7,7 @@ function sx::jvm::threaddump() {
   local -r pod="${4:-}"
   local -r container="${5:-}"
   local -r all_namespaces="${6:-false}"
-  local -r context="${7:-}"
+  local -r context="${7:-$(sx::k8s::current_context)}"
   local -r image="${8:-}"
 
   sx::k8s::check_requirements
@@ -56,7 +56,7 @@ function sx::jvm_command::threaddump() {
   local -r context="${6:-}"
   local -r jdk_container="${7:-}"
 
-  local -r context_flags="$(sx::jvm::context_flags "${context}")"
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   local -r filename="threaddump-${name}-${timestamp}.txt"
   local -r remote_file="/tmp/${filename}"

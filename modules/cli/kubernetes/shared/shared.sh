@@ -3,7 +3,8 @@
 export SX_KUBERNETES_DEFAULT_RESOURCES='po,deploy,ds,sts,rs,replicationcontrollers,hpa,pdb,endpoints,endpointslices,svc,ing,sa,cm,secrets,jobs,cj,quota,leases,nodes'
 export SX_KUBERNETES_RESOURCES="${SX_KUBERNETES_RESOURCES:-${SX_KUBERNETES_DEFAULT_RESOURCES}}"
 
-export SX_KUBERNETES_EDITABLE_RESOURCES="$(echo "${SX_KUBERNETES_RESOURCES}" | sed -E 's/,(nodes|leases|endpoints|endpointslices)//g')"
+SX_KUBERNETES_EDITABLE_RESOURCES="$(echo "${SX_KUBERNETES_RESOURCES}" | sed -E 's/,(nodes|leases|endpoints|endpointslices)//g')"
+export SX_KUBERNETES_EDITABLE_RESOURCES
 
 export SX_K8SCTL="${SX_K8SCTL:-kubectl}"
 export SX_K8S_REQUEST_TIMEOUT="${SX_K8S_REQUEST_TIMEOUT:-5s}"
@@ -14,14 +15,39 @@ function sx::k8s::check_requirements() {
   sx::require 'kubectl'
 }
 
-function sx::k8s::can_access_api() {
+function sx::k8s::context_flags() {
   local -r context="${1:-}"
 
   if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
+    echo "--context ${context}"
   fi
+}
+
+function sx::k8s::scope_flags() {
+  local -r namespace="${1:-}"
+  local -r all_namespaces="${2:-false}"
+  local -r selector="${3:-}"
+  local -r context="${4:-}"
+
+  if ${all_namespaces}; then
+    printf '%s\n' '--all-namespaces'
+  elif [ -n "${namespace}" ]; then
+    printf '%s\n' '--namespace' "${namespace}"
+  fi
+
+  if [ -n "${selector}" ]; then
+    printf '%s\n' '--selector' "${selector}"
+  fi
+
+  if [ -n "${context}" ]; then
+    printf '%s\n' '--context' "${context}"
+  fi
+}
+
+function sx::k8s::can_access_api() {
+  local -r context="${1:-}"
+
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # https://kubernetes.io/docs/reference/using-api/health-checks/
   # shellcheck disable=SC2086  # quote this to prevent word splitting
@@ -82,27 +108,10 @@ function sx::k8s::running_pods() {
   local -r print_header="${5:-false}"
   local -r context="${6:-}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
-
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="${query}"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="${query:-.*}"
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -124,17 +133,17 @@ function sx::k8s::running_pods() {
 
   local -r now="$(date '+%s')"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
     sx::k8s::cli get pods \
-      ${flags} \
+      "${flags[@]}" \
       --field-selector='status.phase=Running' \
       --output='go-template' \
       --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
       | sort -u \
       | grep -E "${query_pattern}" 2>/dev/null \
       | while IFS=',' read -r pod_namespace pod_name container_name restart_count created_at; do
-        local pod_age="$(sx::k8s::age "${created_at}" "${now}")"
+        local pod_age
+        pod_age="$(sx::k8s::age "${created_at}" "${now}")"
 
         echo "${pod_namespace},${pod_name},${container_name},Running,${restart_count},${pod_age}"
       done
@@ -172,11 +181,7 @@ function sx::k8s::current_context() {
 function sx::k8s::current_namespace() {
   local -r context="${1:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r namespace="$(
@@ -223,23 +228,10 @@ function sx::k8s::shared::resources() {
   local -r context="${6:-}"
   local -r selector="${7:-}"
 
-  if ${all_namespaces}; then
-    local flags='--all-namespaces'
-  elif [ -n "${namespace}" ]; then
-    local flags="--namespace ${namespace}"
-  else
-    local flags=''
-  fi
+  local flags
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}")
 
-  if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
-  fi
-
-  if [ -n "${query}" ]; then
-    local -r query_pattern="$(echo "${query}" | sx::string::lowercase)"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="$(sx::string::lowercase "${query:-.*}")"
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -250,11 +242,7 @@ function sx::k8s::shared::resources() {
     {{$namespace}}{{","}}{{$kind}}{{","}}{{$name}}{{"\n"}}
   {{end}}'
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # Fetch each resource type in parallel. A single kubectl get with comma-separated
   # types makes sequential API calls internally, so splitting them into separate
@@ -263,7 +251,7 @@ function sx::k8s::shared::resources() {
   local -r result="$(
     echo "${resources}" | tr ',' '\n' \
       | xargs --max-procs='0' --max-args='1' ${SX_K8SCTL} ${context_flags} get \
-        ${flags} \
+        "${flags[@]}" \
         --output='go-template' \
         --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
       | grep -E "${query_pattern}" 2>/dev/null
@@ -285,33 +273,29 @@ function sx::k8s::nodes() {
   local -r context="${3:-}"
   local -r selector="${4:-}"
 
-  local flags=''
+  local flags=()
   if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
+    flags+=(--context "${context}")
   fi
 
   if [ -n "${selector}" ]; then
-    flags+=" --selector ${selector}"
+    flags+=(--selector "${selector}")
   fi
 
-  if [ -n "${query}" ]; then
-    local -r query_pattern="${query}"
-  else
-    local -r query_pattern='.*'
-  fi
+  local -r query_pattern="${query:-.*}"
 
   local -r header='NAME,STATUS,AGE'
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
-    sx::k8s::cli ${flags} get nodes \
+    sx::k8s::cli "${flags[@]}" get nodes \
       --no-headers \
       | sort -u \
       | grep -E "${query_pattern}" 2>/dev/null \
       | while read -r node_line; do
-        local node_name="$(echo "${node_line}" | awk '{ print $1 }')"
-        local node_status="$(echo "${node_line}" | awk '{ print $2 }')"
-        local node_age="$(echo "${node_line}" | awk '{ print $4 }')"
+        local node_name node_status node_age
+        node_name="$(echo "${node_line}" | awk '{ print $1 }')"
+        node_status="$(echo "${node_line}" | awk '{ print $2 }')"
+        node_age="$(echo "${node_line}" | awk '{ print $4 }')"
 
         echo "${node_name},${node_status},${node_age}"
       done
@@ -338,11 +322,7 @@ function sx::k8s::copy_from_pod() {
   local -r local_file="${5}"
   local -r context="${6:-}"
 
-  if [ -n "${context}" ]; then
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local -r context_flags="$(sx::k8s::context_flags "${context}")"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   if ! sx::k8s::cli ${context_flags} cp \
