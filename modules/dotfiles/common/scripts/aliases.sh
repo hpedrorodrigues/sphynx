@@ -20,6 +20,9 @@ alias l='ls -lash'
 # Empty the trash
 alias empty-trash='sx system clear-trash'
 
+# Editor
+alias code='command ${UI_EDITOR}'
+
 # Docker
 alias d='docker'
 alias dc='docker compose'
