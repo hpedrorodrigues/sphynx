@@ -127,7 +127,6 @@ casks:
   - bartender
   - claude-code@latest
   - cleanshot
-  - clipy
   - codex
   - deckset
   - discord
@@ -150,6 +149,8 @@ casks:
   - obsidian
   - parallels
   - postman
+  - raycast
+  - rex-app@snapshot
   - spotify
   - tailscale-app
   - temurin@17
