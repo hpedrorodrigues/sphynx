@@ -44,6 +44,16 @@
   "file_types": {
     "Shell Script": ["*_zshrc", "*_bashrc"]
   },
+  "languages": {
+    "HCL": {
+      "formatter": {
+        "external": {
+          "command": "terragrunt",
+          "arguments": ["hcl", "format", "--stdin"]
+        }
+      }
+    }
+  },
   // Zed defaults first, then the same directories VS Code hides.
   "file_scan_exclusions": [
     "**/.git",
@@ -89,8 +99,9 @@
     "dockerfile": true,
     "git-firefly": true,
     "github-theme": true,
+    "opentofu": true,
     "rainbow-csv": true,
-    "terraform": true,
+    "terraform": false,
     "toml": true
   },
   "agent": {
