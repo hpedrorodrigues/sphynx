@@ -141,7 +141,9 @@ fi
 
 ##########|> Workspace Setup
 
-(cd "${sphynx_directory}" && ./sx workspace setup)
+if is_macos; then
+  "${secrets_directory}/workspace.sh"
+fi
 
 ##########|> Finish
 

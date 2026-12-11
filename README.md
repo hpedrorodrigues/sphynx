@@ -6,15 +6,14 @@
 <p align="center">
   <a href="#cli">CLI</a> •
   <a href="#dotfiles">Dotfiles</a> •
-  <a href="#external-tools">External Tools</a> •
-  <a href="#workspace-configuration">Workspace Configuration</a>
+  <a href="#external-tools">External Tools</a>
 </p>
 
 ## About
 
 This is a personal project containing everything I use on a daily basis and how
-I set up my machine. It has aliases, functions, CLI, workspace configuration,
-applications' settings, and more.
+I set up my machine. It has aliases, functions, CLI, applications' settings,
+and more.
 
 ### CLI
 
@@ -122,19 +121,11 @@ They are basically shell functions calling Docker behind the scenes. Every
 function runs a published image, either one under `ghcr.io/hpedrorodrigues` or
 a vendor image (e.g. Kafka).
 
-### Workspace configuration
-
-I use [Ansible][ansible-website] to configure my machine. It automates tedious
-tasks [installing packages and applications][playbooks-folder] that I use almost
-daily.
-
 [cli-folder]: ./modules/cli
 [fzf]: https://github.com/junegunn/fzf
 [homebrew]: https://brew.sh
 [linuxbrew]: https://docs.brew.sh/Homebrew-on-Linux
 [dotfiles-folder]: ./modules/dotfiles
 [external-tools]: ./modules/dotfiles/common/scripts/external_tools.sh
-[ansible-website]: https://www.ansible.com
-[playbooks-folder]: ./modules/workspace
 [checks-badge]: https://github.com/hpedrorodrigues/sphynx/actions/workflows/checks.yml/badge.svg
 [checks-workflow]: https://github.com/hpedrorodrigues/sphynx/actions/workflows/checks.yml
