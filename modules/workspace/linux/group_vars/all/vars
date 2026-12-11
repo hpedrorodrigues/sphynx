@@ -1,3 +1,0 @@
-sphynx_cli: "{{ sphynx_directory }}/sx"
-sphynx_settings_directory: '{{ sphynx_directory }}/modules/settings'
-linuxbrew_directory: '/home/linuxbrew/.linuxbrew/bin'

@@ -1,1 +1,0 @@
-brew_path: '{{ linuxbrew_directory }}/brew'
