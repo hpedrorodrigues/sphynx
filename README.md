@@ -12,8 +12,7 @@
 ## About
 
 This is a personal project containing everything I use on a daily basis and how
-I set up my machine. It has aliases, functions, CLI, applications' settings,
-and more.
+I set up my machine. It has aliases, functions, CLI, and more.
 
 ### CLI
 
