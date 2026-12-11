@@ -48,6 +48,9 @@ alias pbpaste='sx system clipboard paste'
 # Claude Code
 alias cc='claude'
 
+# Codex
+alias codex='codex --no-daemon'
+
 # Git & Github
 alias g='git'
 alias gs='git status'
