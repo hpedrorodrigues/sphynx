@@ -1,9 +1,0 @@
-packages:
-  - name: google-cloud-sdk
-    classic: true
-  - discord
-  - slack
-  - spotify
-  - telegram-desktop
-  - whatsapp-for-linux
-  - zoom-client

@@ -1,1 +1,0 @@
-go_bin: '{{ "/opt/homebrew/bin/go" if ansible_facts["architecture"] == "arm64" else "/usr/local/bin/go" }}'

@@ -58,5 +58,5 @@ function sx::self::lint::run_prettier() {
 
   prettier --single-quote --check '*/**/*.{yml,yaml}'
   prettier --single-quote --check '*/**/*.js'
-  prettier --check '*/**/*.json'
+  prettier --check '**/*.json'
 }

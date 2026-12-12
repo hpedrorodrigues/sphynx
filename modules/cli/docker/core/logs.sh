@@ -10,6 +10,7 @@ function sx::docker::logs() {
       sx::docker_command::logs \
         "${container_id}" \
         "$(sx::docker::container_name "${container_id}")"
+      return
     else
       sx::log::fatal 'No such container'
     fi

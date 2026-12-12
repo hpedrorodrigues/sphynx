@@ -32,11 +32,8 @@ DOTFILES=(
   "${DOTFILES_DIR}/network.sh"
   "${DOTFILES_DIR}/management.sh"
 
-  # Secrets
-  "${DOTFILES_DIR}/secrets.sh"
-
-  # Chili Piper
-  "${HOME}/.chilipiperrc"
+  # Work
+  "${HOME}/.workrc"
 )
 
 for dotfile in "${DOTFILES[@]}"; do
@@ -67,12 +64,8 @@ if [ -d "${GOPATH}/bin" ] && [[ ":${PATH}:" != *":${GOPATH}/bin:"* ]]; then
 fi
 
 #|> Non-public scripts
-export SECRETS_DIR="${HOME}/Code/Personal/secrets"
-export SECRETS_BIN="${SECRETS_DIR}/modules/executables"
-
-if [ -d "${SECRETS_BIN}" ] && [[ ":${PATH}:" != *":${SECRETS_BIN}:"* ]]; then
-  export PATH="${PATH}:${SECRETS_BIN}"
-fi
+export WORKSTATION_DIR="${HOME}/Code/Personal/workstation"
+export NOTES_DIR="${HOME}/Code/Personal/notes"
 
 #|> AWS CLI
 export AWS_PROFILE='sphynx'

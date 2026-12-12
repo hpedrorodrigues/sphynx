@@ -23,7 +23,8 @@ readonly authentication_key_file="${HOME}/.ssh/id_ed25519"
 readonly known_hosts_file="${HOME}/.ssh/known_hosts"
 readonly personal_directory="${HOME}/Code/Personal"
 readonly sphynx_directory="${personal_directory}/sphynx"
-readonly secrets_directory="${personal_directory}/secrets"
+readonly workstation_directory="${personal_directory}/workstation"
+readonly notes_directory="${personal_directory}/notes"
 
 function log_info() {
   echo
@@ -129,19 +130,31 @@ else
   (cd "${personal_directory}" && git clone git@github.com:hpedrorodrigues/sphynx.git)
 fi
 
-##########|> Secrets
+##########|> Workstation
 
-if [ -d "${secrets_directory}" ]; then
-  log_info 'Secrets project is already cloned. Ignoring...'
+if [ -d "${workstation_directory}" ]; then
+  log_info 'Workstation project is already cloned. Ignoring...'
 else
-  log_info 'Secrets project is not cloned. Cloning it...'
+  log_info 'Workstation project is not cloned. Cloning it...'
 
-  (cd "${personal_directory}" && git clone git@github.com:hpedrorodrigues/secrets.git)
+  (cd "${personal_directory}" && git clone git@github.com:hpedrorodrigues/workstation.git)
+fi
+
+##########|> Notes
+
+if [ -d "${notes_directory}" ]; then
+  log_info 'Notes repository is already cloned. Ignoring...'
+else
+  log_info 'Notes repository is not cloned. Cloning it...'
+
+  (cd "${personal_directory}" && git clone git@github.com:hpedrorodrigues/notes.git)
 fi
 
 ##########|> Workspace Setup
 
-(cd "${sphynx_directory}" && ./sx workspace setup)
+if is_macos; then
+  "${workstation_directory}/workspace.sh"
+fi
 
 ##########|> Finish
 

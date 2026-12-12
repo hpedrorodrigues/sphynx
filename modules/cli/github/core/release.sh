@@ -6,43 +6,16 @@ function sx::github::release::list() {
   local -r username="${1}"
   local -r project_name="${2}"
 
-  local -r releases_output="$(sx::github::api "repos/${username}/${project_name}/releases")"
+  local releases_output
+  releases_output="$(gh api "repos/${username}/${project_name}/releases")" || return
 
-  if [ -z "${releases_output}" ] || [ "$(echo "${releases_output}" | jq -r '.message' 2>/dev/null)" = 'Not Found' ]; then
+  if [ -z "${releases_output}" ]; then
     sx::log::fatal 'No releases found'
   fi
 
-  local -r output="$(
-    echo "${releases_output}" \
-      | jq -r 'map([ .tag_name, .draft, .prerelease, .created_at, .html_url ] | join(", ")) | join("\n")'
-  )"
-
-  echo -e "TAG, DRAFT, PRERELEASE, CREATED_AT, URL\n${output}" | column -t -s ','
-}
-
-function sx::github::release::list_assets() {
-  local -r username="${1}"
-  local -r project_name="${2}"
-
-  local -r latest_release_output="$(sx::github::api "repos/${username}/${project_name}/releases/latest")"
-  local -r assets_url="$(echo "${latest_release_output}" | jq -r '.assets_url' 2>/dev/null)"
-
-  if [ -z "${assets_url}" ] || [ "${assets_url}" = 'null' ]; then
-    return 1
-  fi
-
-  local -r tag_name="$(echo "${latest_release_output}" | jq -r '.tag_name')"
-  local -r tarball_url="https://github.com/${username}/${project_name}/archive/${tag_name}.tar.gz"
-  local -r zipball_url="https://github.com/${username}/${project_name}/archive/${tag_name}.zip"
-
-  local -r assets="$(
-    echo "${project_name}-${tag_name}.tar.gz, ${tarball_url}"
-    echo "${project_name}-${tag_name}.zip, ${zipball_url}"
-    sx::github::api "${assets_url}" \
-      | jq -r 'map([ .name, .browser_download_url ] | join(", ")) | join("\n")'
-  )"
-
-  echo "${assets}" | column -t -s ','
+  jq --raw-output '"TAG, DRAFT, PRERELEASE, CREATED_AT, URL",
+    (.[] | [.tag_name, .draft, .prerelease, .created_at, .html_url] | join(", "))' \
+    <<<"${releases_output}" | column -t -s ','
 }
 
 function sx::github::release::download_assets() {
@@ -51,23 +24,48 @@ function sx::github::release::download_assets() {
   local -r username="${1}"
   local -r project_name="${2}"
 
-  local -r options="$(sx::github::release::list_assets "${username}" "${project_name}")"
+  local -r repository="${username}/${project_name}"
+  local release tag_name tarball_url zipball_url
+  release="$(gh api "repos/${repository}/releases/latest")" || return
+  read -r tag_name tarball_url zipball_url < <(
+    jq --raw-output '[.tag_name, .tarball_url, .zipball_url] | @tsv' <<<"${release}"
+  )
 
-  if [ -z "${options}" ]; then
+  if [ -z "${tag_name}" ]; then
     sx::log::fatal 'No release or assets found'
   fi
 
-  local -r selected="$(sx::select_one 'Please, choose the file' <<<"${options}")"
+  local options selected
+  options="$(
+    {
+      echo "${project_name}-${tag_name}.tar.gz, ${tarball_url}"
+      echo "${project_name}-${tag_name}.zip, ${zipball_url}"
+      jq --raw-output '.assets[] | [.name, .browser_download_url] | join(", ")' <<<"${release}"
+    } | column -t -s ','
+  )"
+  selected="$(sx::select_one 'Please, choose the file' <<<"${options}")" || return 0
+  [ -n "${selected}" ] || return 0
 
-  if [ -n "${selected}" ]; then
-    local -r name="$(echo "${selected}" | awk '{ print $1 }')"
-    local -r url="$(echo "${selected}" | awk '{ print $2 }')"
-
-    if [ -f "${name}" ]; then
-      sx::log::fatal "A file named \"${name}\" already exists"
-    fi
-
-    sx::log::info "Downloading \"${url}\" into \"${name}\"...\n"
-    sx::github::detect_api "${url}" >"${name}" && sx::log::info "Done! (File: ${name})"
+  local name url
+  read -r name url <<<"${selected}"
+  if [ -f "${name}" ]; then
+    sx::log::fatal "A file named \"${name}\" already exists"
   fi
+
+  local download_options
+  case "${url}" in
+    "${tarball_url}") download_options=(--archive tar.gz) ;;
+    "${zipball_url}") download_options=(--archive zip) ;;
+    *)
+      local pattern="${name}" character
+      for character in "\\" '[' ']' '*' '?'; do
+        pattern="${pattern//"${character}"/\\${character}}"
+      done
+      download_options=(--pattern "${pattern}")
+      ;;
+  esac
+
+  sx::log::info "Downloading \"${url}\" into \"${name}\"...\n"
+  gh release download --repo "${repository}" --output "./${name}" "${download_options[@]}" -- "${tag_name}" || return
+  sx::log::info "Done! (File: ${name})"
 }

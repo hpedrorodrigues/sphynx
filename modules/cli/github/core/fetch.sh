@@ -7,5 +7,6 @@ function sx::github::fetch::file() {
   local -r project_name="${2}"
   local -r filepath="${3}"
 
-  sx::github::content_api "${owner}/${project_name}/master/${filepath}"
+  gh api "repos/${owner}/${project_name}/contents/${filepath}?ref=master" \
+    --header 'Accept: application/vnd.github.raw+json'
 }

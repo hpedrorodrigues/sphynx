@@ -8,24 +8,19 @@ source "${SPHYNX_CLI_DIR}/.internal/all.sh"
 source "${SPHYNX_NAMESPACE_DIR}/shared/shared.sh"
 source "${SPHYNX_NAMESPACE_DIR}/core/setup.sh"
 
-##? Configure personal workspace
+##? Configure the dotfiles of the personal workspace
 ##?
 ##? Usage:
-##?     setup [--dotfiles]
+##?     setup --dotfiles
 ##?
 ##? Options:
 ##?     --dotfiles  Configure symbolic links for dotfiles
 ##?
 ##? Examples:
-##?     setup
 ##?     setup --dotfiles
 
-if [ "${#}" -ne '0' ]; then
-  sx::parse_arguments "${@}"
-fi
+sx::parse_arguments "${@}"
 
 if ${dotfiles:-false}; then
   sx::workspace::setup_dotfiles
-else
-  sx::workspace::setup
 fi
