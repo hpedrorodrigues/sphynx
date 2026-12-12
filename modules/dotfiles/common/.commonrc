@@ -64,7 +64,7 @@ if [ -d "${GOPATH}/bin" ] && [[ ":${PATH}:" != *":${GOPATH}/bin:"* ]]; then
 fi
 
 #|> Non-public scripts
-export SECRETS_DIR="${HOME}/Code/Personal/secrets"
+export WORKSTATION_DIR="${HOME}/Code/Personal/workstation"
 export NOTES_DIR="${HOME}/Code/Personal/notes"
 
 #|> AWS CLI

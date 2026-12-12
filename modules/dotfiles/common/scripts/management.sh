@@ -72,14 +72,14 @@ function sphynx() {
   management "${SPHYNX_DIR}" ${*}
 }
 
-## Function to help me handle the secrets repository
+## Function to help me handle the workstation repository
 ##
-## e.g. secrets code
-## e.g. secrets push
-function secrets() {
+## e.g. workstation code
+## e.g. workstation push
+function workstation() {
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   # shellcheck disable=SC2048  # Use "$@" (with quotes) to prevent whitespace problems
-  management "${SECRETS_DIR}" ${*}
+  management "${WORKSTATION_DIR}" ${*}
 }
 
 ## Function to help me handle the notes repository
