@@ -29,6 +29,6 @@ function sx::self::fmt::run_prettier() {
 
     prettier --single-quote --write '*/**/*.{yml,yaml}'
     prettier --single-quote --write '*/**/*.js'
-    prettier --write '*/**/*.json'
+    prettier --write '**/*.json'
   )
 }
