@@ -32,9 +32,6 @@ DOTFILES=(
   "${DOTFILES_DIR}/network.sh"
   "${DOTFILES_DIR}/management.sh"
 
-  # Secrets
-  "${DOTFILES_DIR}/secrets.sh"
-
   # Chili Piper
   "${HOME}/.chilipiperrc"
 )
@@ -68,11 +65,6 @@ fi
 
 #|> Non-public scripts
 export SECRETS_DIR="${HOME}/Code/Personal/secrets"
-export SECRETS_BIN="${SECRETS_DIR}/modules/executables"
-
-if [ -d "${SECRETS_BIN}" ] && [[ ":${PATH}:" != *":${SECRETS_BIN}:"* ]]; then
-  export PATH="${PATH}:${SECRETS_BIN}"
-fi
 
 #|> AWS CLI
 export AWS_PROFILE='sphynx'
