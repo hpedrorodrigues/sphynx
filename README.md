@@ -11,8 +11,7 @@
 
 ## About
 
-This is a personal project containing everything I use on a daily basis and how
-I set up my machine. It has aliases, functions, CLI, and more.
+Sphynx is a personal collection of command-line tools, shell aliases, functions, and dotfiles that I use daily.
 
 ### CLI
 
