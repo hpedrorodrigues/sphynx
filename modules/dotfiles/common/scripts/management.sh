@@ -81,3 +81,13 @@ function secrets() {
   # shellcheck disable=SC2048  # Use "$@" (with quotes) to prevent whitespace problems
   management "${SECRETS_DIR}" ${*}
 }
+
+## Function to help me handle the notes repository
+##
+## e.g. notes code
+## e.g. notes push
+function notes() {
+  # shellcheck disable=SC2086  # quote this to prevent word splitting
+  # shellcheck disable=SC2048  # Use "$@" (with quotes) to prevent whitespace problems
+  management "${NOTES_DIR}" ${*}
+}

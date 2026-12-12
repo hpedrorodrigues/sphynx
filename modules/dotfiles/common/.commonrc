@@ -32,8 +32,8 @@ DOTFILES=(
   "${DOTFILES_DIR}/network.sh"
   "${DOTFILES_DIR}/management.sh"
 
-  # Chili Piper
-  "${HOME}/.chilipiperrc"
+  # Work
+  "${HOME}/.workrc"
 )
 
 for dotfile in "${DOTFILES[@]}"; do
@@ -65,6 +65,7 @@ fi
 
 #|> Non-public scripts
 export SECRETS_DIR="${HOME}/Code/Personal/secrets"
+export NOTES_DIR="${HOME}/Code/Personal/notes"
 
 #|> AWS CLI
 export AWS_PROFILE='sphynx'
