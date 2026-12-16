@@ -64,18 +64,73 @@ function sx::gcloud_command::ssh::connect() {
   local -r iap="${4:-false}"
 
   local flags=''
-  if ${iap}; then
-    flags+=' --tunnel-through-iap'
-  else
-    flags+=' --internal-ip'
-  fi
-
   if [ -n "${project}" ]; then
     flags+=" --project ${project}"
   fi
 
-  sx::log::info "Connecting to instance \"${name}\" (${zone})\n"
-
   # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::gcloud::cli compute ssh "${name}" --zone "${zone}" ${flags}
+  local -r instance="$(
+    sx::gcloud::cli compute instances describe "${name}" \
+      --zone "${zone}" \
+      --format='value[separator=","](id, networkInterfaces[0].networkIP, metadata.items.enable-oslogin)' \
+      ${flags}
+  )"
+  local -r instance_id="$(echo "${instance}" | cut -d ',' -f 1)"
+  local -r internal_ip="$(echo "${instance}" | cut -d ',' -f 2)"
+
+  if [ -z "${instance_id}" ] || [ -z "${internal_ip}" ]; then
+    sx::log::fatal "Could not read the instance \"${name}\" (${zone})"
+  fi
+
+  local os_login
+  os_login="$(echo "${instance}" | cut -d ',' -f 3)"
+  if [ -z "${os_login}" ]; then
+    # shellcheck disable=SC2086  # quote this to prevent word splitting
+    os_login="$(
+      sx::gcloud::cli compute project-info describe \
+        --format='value(commonInstanceMetadata.items.enable-oslogin)' \
+        ${flags}
+    )"
+  fi
+
+  local username
+  if [ "$(echo "${os_login}" | sx::string::lowercase)" = 'true' ]; then
+    username="$(sx::gcloud_command::ssh::os_login_username || true)"
+  else
+    username="$(id -un)"
+  fi
+
+  if [ -z "${username}" ]; then
+    sx::log::fatal 'Could not read the user name of the OS Login profile'
+  fi
+
+  local -r ssh_flags=(
+    -o "UserKnownHostsFile=${HOME}/.ssh/google_compute_known_hosts"
+    -o "HostKeyAlias=compute.${instance_id}"
+    -o 'StrictHostKeyChecking=ask'
+    -o 'CheckHostIP=no'
+  )
+
+  sx::log::info "Connecting to instance \"${name}\" (${zone}) as \"${username}\"\n"
+
+  if ${iap}; then
+    # shellcheck disable=SC2086  # quote this to prevent word splitting
+    sx::gcloud::cli compute ssh "${username}@${name}" \
+      --plain \
+      --tunnel-through-iap \
+      --zone "${zone}" \
+      ${flags} \
+      -- "${ssh_flags[@]}"
+  else
+    # shellcheck disable=SC2029  # the expansion is the destination, not a remote command
+    ssh "${ssh_flags[@]}" "${username}@${internal_ip}"
+  fi
+}
+
+function sx::gcloud_command::ssh::os_login_username() {
+  sx::gcloud::cli compute os-login describe-profile \
+    --flatten='posixAccounts[]' \
+    --format='csv[no-heading](posixAccounts.primary, posixAccounts.username)' \
+    | grep --max-count=1 '^True,' \
+    | cut -d ',' -f 2
 }
