@@ -37,10 +37,10 @@ function sx::k8s_command::describe() {
   local -r name="${3:-}"
   local -r context="${4:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Describing ${kind} \"${ns}/${name}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} describe "${kind}" "${name}" --namespace "${ns}"
+  sx::k8s::cli "${context_flags[@]}" describe "${kind}" "${name}" --namespace "${ns}"
 }

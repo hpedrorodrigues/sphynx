@@ -69,7 +69,8 @@ function sx::jvm_command::nativememory() {
   local -r jdk_container="${7:-}"
   local -r level="${8}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r filename="nativememory-${name}-${timestamp}.txt"
   local -r local_file="./${filename}"
@@ -92,8 +93,7 @@ function sx::jvm_command::nativememory() {
 
     sx::log::info 'Native memory report generated using "jcmd" from the JDK container.'
   else
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    if ! sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    if ! sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       jcmd "${pid}" 'VM.native_memory' "${level}" 'scale=MB' 2>/dev/null >"${local_file}" \
       || [ ! -s "${local_file}" ]; then
 

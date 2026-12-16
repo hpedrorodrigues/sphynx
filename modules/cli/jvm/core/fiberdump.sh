@@ -46,7 +46,8 @@ function sx::jvm_command::fiberdump() {
   local -r context="${6:-}"
   local -r force="${7:-false}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r filename="fiberdump-${name}-${timestamp}.txt"
   local -r local_file="./${filename}"
@@ -56,9 +57,8 @@ function sx::jvm_command::fiberdump() {
   # does). /proc/<pid>/status "SigCgt" is the caught-signals bitmask; USR1 is signal
   # 10, i.e. bit 9 (0x200). Refuse unless the bit is set, or --force is given.
   if ! ${force}; then
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
     local -r sigcgt="$(
-      sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+      sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
         sh -c "grep '^SigCgt' /proc/${pid}/status" 2>/dev/null | awk '{ print $2 }' \
         || true
     )"
@@ -70,8 +70,7 @@ function sx::jvm_command::fiberdump() {
 
   sx::log::info "Generating fiber dump for pod \"${name}/${container}\" (PID: ${pid})..."
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  if ! sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  if ! sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "kill -s USR1 ${pid}" &>/dev/null; then
 
     sx::log::fatal "Failed to trigger fiber dump (SIGUSR1) in pod \"${name}/${container}\"."

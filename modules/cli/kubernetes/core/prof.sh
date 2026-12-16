@@ -68,18 +68,14 @@ function sx::k8s::prof::cleanup() {
     flags="--namespace $(sx::k8s::current_namespace "${context}")"
   fi
 
-  if [ -n "${context}" ]; then
-    flags+=" --context ${context}"
-    local -r context_flags="--context ${context}"
-  else
-    local -r context_flags=''
-  fi
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # jobs created by kubectl-prof carry the "kubectl-prof/id" label
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r jobs="$(
     sx::k8s::cli get jobs \
-      ${flags} \
+      ${flags} "${context_flags[@]}" \
       --selector 'kubectl-prof/id' \
       --output jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' \
       2>/dev/null
@@ -92,8 +88,7 @@ function sx::k8s::prof::cleanup() {
 
   local ns job
   while read -r ns job; do
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    sx::k8s::cli ${context_flags} delete job "${job}" --namespace "${ns}" --wait='false' &>/dev/null || true
+    sx::k8s::cli "${context_flags[@]}" delete job "${job}" --namespace "${ns}" --wait='false' &>/dev/null || true
 
     sx::log::info "Deleted profiling job \"${ns}/${job}\"."
   done <<<"${jobs}"
@@ -125,7 +120,8 @@ function sx::k8s_command::prof() {
 
   # kubectl breaks plugin dispatch when global flags precede the plugin name,
   # so the context must be passed to kubectl-prof itself
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local exit_code=0
 
@@ -133,7 +129,7 @@ function sx::k8s_command::prof() {
   ${timeout_cmd} ${SX_K8SCTL} prof "${name}" \
     --namespace "${ns}" \
     --target-container-name "${container}" \
-    ${context_flags} \
+    "${context_flags[@]}" \
     ${extra_flags} || exit_code="${?}"
 
   if [ "${exit_code}" -ne 0 ]; then
@@ -159,12 +155,12 @@ function sx::k8s_command::prof::cleanup_orphaned_jobs() {
   local -r name="${2}"
   local -r context="${3:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # kubectl-prof only deletes its job on success. This run's jobs are matched by the target pod UID
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r pod_uid="$(
-    sx::k8s::cli ${context_flags} get pod "${name}" \
+    sx::k8s::cli "${context_flags[@]}" get pod "${name}" \
       --namespace "${ns}" \
       --output jsonpath='{.metadata.uid}' 2>/dev/null
   )"
@@ -173,9 +169,8 @@ function sx::k8s_command::prof::cleanup_orphaned_jobs() {
     return 0
   fi
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r jobs="$(
-    sx::k8s::cli ${context_flags} get jobs --namespace "${ns}" --output name 2>/dev/null \
+    sx::k8s::cli "${context_flags[@]}" get jobs --namespace "${ns}" --output name 2>/dev/null \
       | grep 'kubectl-prof' \
       || true
   )"
@@ -183,8 +178,8 @@ function sx::k8s_command::prof::cleanup_orphaned_jobs() {
   local job
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   for job in ${jobs}; do
-    if sx::k8s::cli ${context_flags} get "${job}" --namespace "${ns}" --output yaml 2>/dev/null | grep -q "${pod_uid}"; then
-      sx::k8s::cli ${context_flags} delete "${job}" --namespace "${ns}" --wait='false' &>/dev/null || true
+    if sx::k8s::cli "${context_flags[@]}" get "${job}" --namespace "${ns}" --output yaml 2>/dev/null | grep -q "${pod_uid}"; then
+      sx::k8s::cli "${context_flags[@]}" delete "${job}" --namespace "${ns}" --wait='false' &>/dev/null || true
 
       sx::log::info "Deleted orphaned profiling job \"${job#job.batch/}\"."
     fi
@@ -198,7 +193,8 @@ function sx::k8s_command::prof::fix_permissions() {
   local -r image="${4:-ghcr.io/hpedrorodrigues/debug}"
   local -r context="${5:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r debugger_container="profiler-fix-$(uuidgen | cut -d '-' -f 1 | tr '[:upper:]' '[:lower:]')"
   local -r custom_profile_path="$(mktemp -t partial_container_spec || echo '/tmp/partial_container_spec.yaml')"
@@ -215,8 +211,8 @@ function sx::k8s_command::prof::fix_permissions() {
 
   # Pre-create the shared dir as 0777 so non-root targets can write the profiling output
   # (the agent adopts existing dirs), and drop leftovers from failed runs to avoid ETXTBSY
-  # shellcheck disable=SC2016,SC2086  # expressions don't expand in single quotes; quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} debug "${name}" \
+  # shellcheck disable=SC2016  # expressions don't expand in single quotes
+  sx::k8s::cli "${context_flags[@]}" debug "${name}" \
     --attach=false \
     --profile 'sysadmin' \
     --custom="${custom_profile_path}" \
@@ -230,9 +226,8 @@ function sx::k8s_command::prof::fix_permissions() {
   local exit_code=''
 
   for _ in $(seq 1 60); do
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
     exit_code="$(
-      sx::k8s::cli ${context_flags} get pod "${name}" \
+      sx::k8s::cli "${context_flags[@]}" get pod "${name}" \
         --namespace "${ns}" \
         --output "jsonpath={.status.ephemeralContainerStatuses[?(@.name==\"${debugger_container}\")].state.terminated.exitCode}" \
         2>/dev/null || true

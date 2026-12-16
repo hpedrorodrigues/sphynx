@@ -66,10 +66,11 @@ function sx::flux_command::suspend() {
   local -r name="${3}"
 
   local -r flux_type="$(sx::flux::kind_to_type "${kind}")"
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Suspending ${kind} \"${ns}/${name}\"\n"
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::flux::cli suspend ${flux_type} "${name}" --namespace "${ns}" ${context_flags}
+  sx::flux::cli suspend ${flux_type} "${name}" --namespace "${ns}" "${context_flags[@]}"
 }

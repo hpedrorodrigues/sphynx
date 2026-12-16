@@ -19,7 +19,7 @@ function sx::k8s::context_flags() {
   local -r context="${1:-}"
 
   if [ -n "${context}" ]; then
-    echo "--context ${context}"
+    printf '%s\n' '--context' "${context}"
   fi
 }
 
@@ -39,19 +39,17 @@ function sx::k8s::scope_flags() {
     printf '%s\n' '--selector' "${selector}"
   fi
 
-  if [ -n "${context}" ]; then
-    printf '%s\n' '--context' "${context}"
-  fi
+  sx::k8s::context_flags "${context}"
 }
 
 function sx::k8s::can_access_api() {
   local -r context="${1:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # https://kubernetes.io/docs/reference/using-api/health-checks/
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} get \
+  sx::k8s::cli "${context_flags[@]}" get \
     --raw='/readyz' \
     --request-timeout "${SX_K8S_REQUEST_TIMEOUT}" &>/dev/null
 }
@@ -181,11 +179,11 @@ function sx::k8s::current_context() {
 function sx::k8s::current_namespace() {
   local -r context="${1:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r namespace="$(
-    sx::k8s::cli ${context_flags} config view \
+    sx::k8s::cli "${context_flags[@]}" config view \
       --minify \
       --output jsonpath='{.contexts[0].context.namespace}'
   )"
@@ -229,7 +227,7 @@ function sx::k8s::shared::resources() {
   local -r selector="${7:-}"
 
   local flags
-  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}")
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
   local -r query_pattern="$(sx::string::lowercase "${query:-.*}")"
 
@@ -242,15 +240,13 @@ function sx::k8s::shared::resources() {
     {{$namespace}}{{","}}{{$kind}}{{","}}{{$name}}{{"\n"}}
   {{end}}'
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
-
   # Fetch each resource type in parallel. A single kubectl get with comma-separated
   # types makes sequential API calls internally, so splitting them into separate
   # processes via xargs --max-procs=0 runs all requests in parallel.
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
     echo "${resources}" | tr ',' '\n' \
-      | xargs --max-procs='0' --max-args='1' ${SX_K8SCTL} ${context_flags} get \
+      | xargs --max-procs='0' --max-args='1' ${SX_K8SCTL} get \
         "${flags[@]}" \
         --output='go-template' \
         --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
@@ -322,10 +318,10 @@ function sx::k8s::copy_from_pod() {
   local -r local_file="${5}"
   local -r context="${6:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  if ! sx::k8s::cli ${context_flags} cp \
+  if ! sx::k8s::cli "${context_flags[@]}" cp \
     --container "${container}" \
     "${ns}/${name}:${remote_file}" \
     "${local_file}" \

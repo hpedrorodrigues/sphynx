@@ -51,9 +51,7 @@ function sx::k8s_command::secret::list() {
   local -r selector="${6:-}"
 
   local flags
-  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}")
-
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
   local -r query_pattern="${query:-.*}"
 
@@ -64,9 +62,8 @@ function sx::k8s_command::secret::list() {
 
   local -r now="$(date '+%s')"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
-    sx::k8s::cli ${context_flags} get secrets \
+    sx::k8s::cli get secrets \
       "${flags[@]}" \
       --output='go-template' \
       --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
@@ -96,7 +93,8 @@ function sx::k8s_command::secret() {
   local -r key="${3:-}"
   local -r context="${4:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # shellcheck disable=SC2016  # Expressions don't expand in single quotes, use double quotes for that
   local -r template='
@@ -104,9 +102,8 @@ function sx::k8s_command::secret() {
     {{$k}}{{"\t"}}{{$v}}{{"\n"}}
   {{end}}'
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r data="$(
-    sx::k8s::cli ${context_flags} get secret "${name}" \
+    sx::k8s::cli "${context_flags[@]}" get secret "${name}" \
       --namespace "${ns}" \
       --output='go-template' \
       --template="$(sx::k8s::clear_template "${template}")"

@@ -38,13 +38,13 @@ function sx::eg_command::config() {
   local -r resource="${4}"
   local -r context="${5:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Fetching Envoy config (${resource}) from pod \"${ns}/${name}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   sx::eg::cli config envoy-proxy "${resource}" "${name}" \
     --namespace "${ns}" \
     --output "${output}" \
-    ${context_flags}
+    "${context_flags[@]}"
 }

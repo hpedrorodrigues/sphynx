@@ -58,10 +58,10 @@ function sx::k8s_command::rollout() {
   local -r name="${4}"
   local -r context="${5:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} rollout "${action}" --namespace "${ns}" "${kind}" "${name}"
+  sx::k8s::cli "${context_flags[@]}" rollout "${action}" --namespace "${ns}" "${kind}" "${name}"
 }
 
 function sx::k8s::rollout::restart() {

@@ -45,7 +45,8 @@ function sx::k8s_command::exec() {
   local -r command="${4}"
   local -r context="${5:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r shells=(
     '/bin/bash'
@@ -53,11 +54,10 @@ function sx::k8s_command::exec() {
   )
 
   for shell in "${shells[@]}"; do
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    if sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- "${shell}" -c 'exit' &>/dev/null; then
+    if sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- "${shell}" -c 'exit' &>/dev/null; then
       sx::log::info "Now you can execute commands in pod \"${name}/${container}\" using \"${shell}(${command:-*})\"\n"
 
-      sx::k8s::cli ${context_flags} exec "${name}" \
+      sx::k8s::cli "${context_flags[@]}" exec "${name}" \
         --stdin \
         --tty \
         --namespace "${ns}" \

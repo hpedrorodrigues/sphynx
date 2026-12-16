@@ -49,7 +49,8 @@ function sx::jvm::start_jdk_container() {
   local -r image="${5:-eclipse-temurin:21-jdk}"
   local -r context="${6:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r custom_profile_path="$(mktemp -t partial_container_spec || echo '/tmp/partial_container_spec.yaml')"
 
@@ -67,8 +68,8 @@ function sx::jvm::start_jdk_container() {
   # keeps the same PID on both sides and the JDK tooling can attach to it. The container is created
   # detached (--attach=false) and waits for the sentinel file written by stop_jdk_container, giving
   # up on its own after 15 minutes if this command dies before it can stop it.
-  # shellcheck disable=SC2016,SC2086  # expressions don't expand in single quotes; quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} debug "${name}" \
+  # shellcheck disable=SC2016  # expressions don't expand in single quotes
+  sx::k8s::cli "${context_flags[@]}" debug "${name}" \
     --attach=false \
     --profile 'sysadmin' \
     --custom="${custom_profile_path}" \
@@ -82,9 +83,8 @@ function sx::jvm::start_jdk_container() {
   local started_at=''
 
   for _ in $(seq 1 60); do
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
     started_at="$(
-      sx::k8s::cli ${context_flags} get pod "${name}" \
+      sx::k8s::cli "${context_flags[@]}" get pod "${name}" \
         --namespace "${ns}" \
         --output "jsonpath={.status.ephemeralContainerStatuses[?(@.name==\"${jdk_container}\")].state.running.startedAt}" \
         2>/dev/null || true
@@ -110,13 +110,13 @@ function sx::jvm::stop_jdk_container() {
     return 0
   fi
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # The JDK container shares the process namespace of the target container, where PID 1 is the JVM
   # itself, so nothing in there can be signalled. It watches for this sentinel file instead.
   # An ephemeral container cannot be removed from the pod, it stays until the pod is recreated.
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${jdk_container}" -- \
+  sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${jdk_container}" -- \
     touch /run/sx-jvm-stop &>/dev/null || true
 }
 
@@ -128,7 +128,8 @@ function sx::jvm::jdk_exec() {
   local -r context="${5:-}"
   shift 5
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # The JVM creates its attach socket at "/tmp/.java_pid<pid>" inside its own mount namespace, and
   # the JDK only looks for it under "/proc/<pid>/root" when the PID differs from the one in the
@@ -158,8 +159,7 @@ function sx::jvm::jdk_exec() {
     exec "${@}"
   '
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${jdk_container}" -- \
+  sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${jdk_container}" -- \
     sh -c "${payload}" 'sx-jvm' "${pid}" "${@}"
 }
 
@@ -169,11 +169,12 @@ function sx::jvm::detect_pid() {
   local -r container="${3}"
   local -r context="${4:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-  # shellcheck disable=SC2016,SC2086  # expressions don't expand in single quotes; quote this to prevent word splitting
+  # shellcheck disable=SC2016  # expressions don't expand in single quotes
   local -r jcmd_pid="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c 'jcmd 2>/dev/null | grep -v "jdk.jcmd" | head -1 | awk "{ print \$1 }"' 2>/dev/null \
       || true
   )"
@@ -183,9 +184,8 @@ function sx::jvm::detect_pid() {
     return
   fi
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r pgrep_pid="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       pgrep -x java 2>/dev/null | head -1 \
       || true
   )"
@@ -195,9 +195,8 @@ function sx::jvm::detect_pid() {
     return
   fi
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r ps_pid="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c "ps aux 2>/dev/null | grep '[j]ava' | head -1 | awk '{ print \$2 }'" 2>/dev/null \
       || true
   )"
@@ -208,9 +207,9 @@ function sx::jvm::detect_pid() {
   fi
 
   # Last resort: scan /proc for a process whose comm is "java". Works on minimal JRE images that ship none of "jcmd", "pgrep" or "ps".
-  # shellcheck disable=SC2016,SC2086  # expressions don't expand in single quotes; quote this to prevent word splitting
+  # shellcheck disable=SC2016  # expressions don't expand in single quotes
   local -r proc_pid="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c 'for process in /proc/[0-9]*; do [ -r "${process}/comm" ] && [ "$(cat "${process}/comm" 2>/dev/null)" = java ] && { echo "${process##*/}"; break; }; done' 2>/dev/null \
       || true
   )"
@@ -265,11 +264,11 @@ function sx::jvm::copy_dump() {
   local -r local_file="${5}"
   local -r context="${6:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r remote_size="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c "wc -c < '${remote_file}'" 2>/dev/null | tr -d '[:space:]' \
       || true
   )"
@@ -280,9 +279,8 @@ function sx::jvm::copy_dump() {
   # still exits 0. So compress on the pod side, which also cuts a real dump to a third of the
   # bytes, and check the size on both ends.
   local compressed='false'
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   if sx::os::is_command_available 'gzip' \
-    && sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    && sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c 'command -v gzip' &>/dev/null; then
 
     compressed='true'
@@ -346,18 +344,17 @@ function sx::jvm::copy_dump::read_from() {
   local -r compressed="${6:-false}"
   local -r offset="${7:-0}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # "tail -c +N" seeks, so resuming does not re-read what was already transferred
   local -r remote_command="tail -c +$((offset + 1)) '${remote_file}'"
 
   if ${compressed}; then
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c "${remote_command} | gzip -c -1" 2>/dev/null | gzip -dc 2>/dev/null || true
   else
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       sh -c "${remote_command}" 2>/dev/null || true
   fi
 }
@@ -371,7 +368,8 @@ function sx::jvm::capture_dump_from_logs() {
   local -r start_re="${6}"
   local -r end_re="${7}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # Signal-triggered dumps (kill -3 / SIGUSR1) print to the JVM's stdout/stderr, i.e.
   # the pod logs, not a file. awk keeps the LAST complete "start_re ... end_re" block;
@@ -390,9 +388,8 @@ function sx::jvm::capture_dump_from_logs() {
   for _ in 1 2 3 4 5 6; do
     sleep 1 # let the JVM flush the dump to the logs before reading
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
     dump="$(
-      sx::k8s::cli ${context_flags} logs "${name}" \
+      sx::k8s::cli "${context_flags[@]}" logs "${name}" \
         --namespace "${ns}" \
         --container "${container}" \
         --since '30s' 2>/dev/null \

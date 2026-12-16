@@ -180,10 +180,10 @@ function sx::k8s_command::port_forward() {
       fi
     done
   else
-    local -r context_flags="$(sx::k8s::context_flags "${context}")"
+    local context_flags
+    readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    sx::k8s::cli ${context_flags} port-forward \
+    sx::k8s::cli "${context_flags[@]}" port-forward \
       --namespace "${ns}" \
       "${kind}/${name}" "${local_port}:${port}"
   fi
