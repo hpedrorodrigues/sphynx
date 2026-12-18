@@ -97,6 +97,5 @@ directory that the test creates and removes.
   clusters, databases, cloud accounts, or real credentials for tests.
 - Do not run `install/install.sh` for validation. It can generate SSH keys, install software, and
   clone repositories.
-- Do not run `./sx workspace setup --dotfiles` against a real home directory. It applies
-  `modules/dotfiles/dotbot.conf.yaml`, whose forced links can replace existing files in `${HOME}`,
-  and it can install dotbot with Homebrew.
+- Do not run `./sx workstation setup` or `./sx workstation sync` against a real home directory. Both manifests can replace files. Use a temporary `SX_WORKSTATION_DIR` and fake Homebrew, Ansible and Dotbot for tests.
+- `./sx workstation fmt` rewrites files in the private checkout. Use a temporary checkout and a fake Docker command for tests.
