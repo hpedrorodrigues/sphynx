@@ -49,16 +49,5 @@ function sx::workstation::setup() {
   options+=("${@:2}")
 
   sx::log::info "Machine: ${machine}"
-  command "${ansible}" "${playbook}" --limit "${machine}" "${options[@]}" || return "${?}"
-
-  local argument
-  for argument in "${options[@]}"; do
-    case "${argument}" in
-      -C | --check | --list-* | --syntax-check | --version | -h | --help) return 0 ;;
-    esac
-  done
-
-  if [[ -t 0 && -t 1 && ! -f ${HOME}/.config/op/plugins/npm.json ]]; then
-    op plugin init npm
-  fi
+  command "${ansible}" "${playbook}" --limit "${machine}" "${options[@]}"
 }
