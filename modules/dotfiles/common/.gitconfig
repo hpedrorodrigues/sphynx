@@ -2,7 +2,7 @@
 # - https://github.com/mathiasbynens/dotfiles/blob/main/.gitconfig
 
 [include]
-  path = ~/.gitsecrets
+  path = ~/.gitconfig.identity
 [alias]
   # List aliases
   aliases = config --get-regexp alias
