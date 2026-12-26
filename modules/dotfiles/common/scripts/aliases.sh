@@ -45,8 +45,9 @@ alias tfa='sx terminal tmux force-attach'
 alias pbcopy='sx system clipboard copy'
 alias pbpaste='sx system clipboard paste'
 
-# Claude Code
-alias cc='claude'
+# Sandboxed Claude Code and Codex
+alias cc='ag sandbox --agent claude --'
+alias dx='ag sandbox --agent codex --'
 
 # Git & Github
 alias g='git'
