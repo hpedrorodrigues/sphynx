@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+source "${SPHYNX_CLI_DIR}/.internal/all.sh"
+source "${SPHYNX_DIR}/modules/dotfiles/common/scripts/external_tools.sh"
+source "${SPHYNX_NAMESPACE_DIR}/shared/shared.sh"
+source "${SPHYNX_NAMESPACE_DIR}/core/fmt.sh"
+
+##? Format the private workstation source code
+##?
+##? Usage:
+##?     fmt
+##?
+##? Examples:
+##?     fmt
+
+sx::parse_arguments "${@}"
+
+sx::workstation::fmt

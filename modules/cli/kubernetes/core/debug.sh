@@ -51,7 +51,8 @@ function sx::k8s_command::debug() {
   local -r restricted="${7:-false}"
   local -r context="${8:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r shell='/bin/bash'
   local -r debugger_container="debugger-$(uuidgen | cut -d '-' -f 1 | tr '[:upper:]' '[:lower:]')"
@@ -104,8 +105,7 @@ function sx::k8s_command::debug() {
 
   sx::log::info "Now you can execute commands in \"${name}(${container})/${debugger_container}\" using image \"${image}\" with \"${shell}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} debug "${name}" \
+  sx::k8s::cli "${context_flags[@]}" debug "${name}" \
     --stdin \
     --tty \
     --profile "${profile}" \

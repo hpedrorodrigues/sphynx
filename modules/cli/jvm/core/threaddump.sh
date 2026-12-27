@@ -56,7 +56,8 @@ function sx::jvm_command::threaddump() {
   local -r context="${6:-}"
   local -r jdk_container="${7:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r filename="threaddump-${name}-${timestamp}.txt"
   local -r remote_file="/tmp/${filename}"
@@ -90,20 +91,19 @@ function sx::jvm_command::threaddump() {
     return
   fi
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  if sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  if sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "jcmd ${pid} 'Thread.print' > ${remote_file} 2>/dev/null" &>/dev/null; then
 
     sx::log::info "Thread dump generated in \"${remote_file}\" using \"jcmd\"."
 
     local -r thread_dump_generated='true'
-  elif sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  elif sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "jstack ${pid} > ${remote_file} 2>/dev/null" &>/dev/null; then
 
     sx::log::info "Thread dump generated in \"${remote_file}\" using \"jstack\"."
 
     local -r thread_dump_generated='true'
-  elif sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  elif sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "kill -3 ${pid}" &>/dev/null; then
 
     if sx::jvm::capture_dump_from_logs "${ns}" "${name}" "${container}" "${local_file}" "${context}" 'Full thread dump' '^JNI global refs:'; then
@@ -120,8 +120,7 @@ function sx::jvm_command::threaddump() {
   if ${thread_dump_generated}; then
     sx::k8s::copy_from_pod "${ns}" "${name}" "${container}" "${remote_file}" "${local_file}" "${context}"
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- rm -f "${remote_file}" &>/dev/null || true
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- rm -f "${remote_file}" &>/dev/null || true
 
     sx::log::info "Thread dump saved to: ${local_file}."
   fi

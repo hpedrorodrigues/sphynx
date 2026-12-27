@@ -153,7 +153,22 @@ fi
 ##########|> Workspace Setup
 
 if is_macos; then
-  "${workstation_directory}/workspace.sh"
+  if ! hash 'brew' 2>/dev/null; then
+    if [ -x /opt/homebrew/bin/brew ]; then
+      eval "$(/opt/homebrew/bin/brew shellenv)"
+    else
+      eval "$(/usr/local/bin/brew shellenv)"
+    fi
+  fi
+  if ! bash -c '(( BASH_VERSINFO[0] >= 5 ))'; then
+    brew install bash
+    PATH="$(brew --prefix bash)/bin:${PATH}"
+    export PATH
+  fi
+  if ! hash 'python3' 2>/dev/null; then
+    brew install python
+  fi
+  "${sphynx_directory}/sx" workstation setup
 fi
 
 ##########|> Finish

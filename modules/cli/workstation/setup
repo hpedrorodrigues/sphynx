@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+source "${SPHYNX_CLI_DIR}/.internal/all.sh"
+source "${SPHYNX_NAMESPACE_DIR}/shared/shared.sh"
+source "${SPHYNX_NAMESPACE_DIR}/core/setup.sh"
+
+##? Run the playbook from workstation source code and link both sets of dotfiles
+##?
+##? Usage:
+##?     setup [--preview] [(-- <arguments>...)]
+##?
+##? Options:
+##?     --preview  Run the playbooks in check mode with a diff.
+##?
+##? Examples:
+##?     setup
+##?     setup --preview
+##?     setup -- --list-tasks
+
+sx::parse_arguments "${@}"
+
+# shellcheck disable=SC2154  # arguments is referenced but not assigned
+sx::workstation::setup "${preview:?}" "${arguments[@]}"

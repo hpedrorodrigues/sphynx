@@ -52,7 +52,8 @@ function sx::eg::proxy_pods() {
     flags="--namespace $(sx::k8s::current_namespace "${context}")"
   fi
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r selector="${query:-.*}"
 
@@ -60,7 +61,7 @@ function sx::eg::proxy_pods() {
 
   # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
-    sx::k8s::cli ${context_flags} get pods \
+    sx::k8s::cli "${context_flags[@]}" get pods \
       ${flags} \
       --selector gateway.envoyproxy.io/owning-gateway-name \
       --output custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,GATEWAY:.metadata.labels.gateway\\.envoyproxy\\.io/owning-gateway-name \

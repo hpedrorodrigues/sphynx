@@ -162,7 +162,8 @@ function check_arguments() {
     exit 0
   fi
 
-  if [[ ${*} == *'--github'* ]]; then
+  local -r last_argument="${*: -1}"
+  if [[ ${last_argument} == '--github' ]]; then
     if [ ${n_arguments} = 1 ]; then
       echo '!!! The flag "--github" cannot be used with the base command' >&2
       exit 1
@@ -172,7 +173,7 @@ function check_arguments() {
     fi
   fi
 
-  if [[ ${*} == *'--raw'* ]]; then
+  if [[ ${last_argument} == '--raw' ]]; then
     if [ ${n_arguments} = 1 ]; then
       if hash 'bat' 2>/dev/null; then
         local -r printer='bat --plain --paging never --language bash'

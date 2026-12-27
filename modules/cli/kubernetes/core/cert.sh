@@ -87,17 +87,14 @@ function sx::k8s::cert::list() {
   local -r selector="${8:-}"
 
   local flags
-  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}")
-
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  readarray -t flags < <(sx::k8s::scope_flags "${namespace}" "${all_namespaces}" "${selector}" "${context}")
 
   local -r query_pattern="${query:-.*}"
 
   local -r now="$(date '+%s')"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   local -r result="$(
-    sx::k8s::cli ${context_flags} get "${resource}" \
+    sx::k8s::cli get "${resource}" \
       "${flags[@]}" \
       --output='go-template' \
       --template="$(sx::k8s::clear_template "${template}")" 2>/dev/null \
@@ -126,12 +123,12 @@ function sx::k8s_command::cert::inspect() {
   local -r name="${2:-}"
   local -r context="${3:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Inspecting certificate in secret \"${ns}/${name}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  cmctl inspect secret "${name}" --namespace "${ns}" ${context_flags}
+  cmctl inspect secret "${name}" --namespace "${ns}" "${context_flags[@]}"
 }
 
 function sx::k8s_command::cert::status() {
@@ -139,12 +136,12 @@ function sx::k8s_command::cert::status() {
   local -r name="${2:-}"
   local -r context="${3:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Fetching status for certificate \"${ns}/${name}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  cmctl status certificate "${name}" --namespace "${ns}" ${context_flags}
+  cmctl status certificate "${name}" --namespace "${ns}" "${context_flags[@]}"
 }
 
 function sx::k8s_command::cert::renew() {
@@ -152,10 +149,10 @@ function sx::k8s_command::cert::renew() {
   local -r name="${2:-}"
   local -r context="${3:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   sx::log::info "Renewing certificate \"${ns}/${name}\"\n"
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  cmctl renew "${name}" --namespace "${ns}" ${context_flags}
+  cmctl renew "${name}" --namespace "${ns}" "${context_flags[@]}"
 }

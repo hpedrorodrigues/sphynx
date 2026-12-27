@@ -56,7 +56,8 @@ function sx::jvm_command::heapdump() {
   local -r context="${6:-}"
   local -r jdk_container="${7:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   local -r filename="heapdump-${name}-${timestamp}.hprof"
   local -r remote_file="/tmp/${filename}"
@@ -85,12 +86,11 @@ function sx::jvm_command::heapdump() {
     local -r source_container="${container}"
     local -r source_file="${remote_file}"
 
-    # shellcheck disable=SC2086  # quote this to prevent word splitting
-    if sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    if sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       jcmd "${pid}" 'GC.heap_dump' "${remote_file}" &>/dev/null; then
 
       sx::log::info "Heap dump generated in \"${remote_file}\" using \"jcmd\"."
-    elif sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    elif sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       jmap -dump:format=b,file="${remote_file}" "${pid}" &>/dev/null; then
 
       sx::log::info "Heap dump generated in \"${remote_file}\" using \"jmap\"."
@@ -103,8 +103,7 @@ function sx::jvm_command::heapdump() {
   sx::jvm::copy_dump "${ns}" "${name}" "${source_container}" "${source_file}" "${local_file}" "${context}" || copied='false'
 
   # Always drop the dump from the pod, a failed copy leaves hundreds of megabytes behind otherwise
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${source_container}" -- rm -f "${source_file}" &>/dev/null || true
+  sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${source_container}" -- rm -f "${source_file}" &>/dev/null || true
 
   if ! ${copied}; then
     sx::log::fatal "Failed to copy the heap dump out of pod \"${name}/${source_container}\"."

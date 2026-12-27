@@ -1,13 +1,29 @@
 #!/usr/bin/env bash
 
+function sx::has_global_flag() {
+  local -r flag="${1}"
+  shift
+
+  local argument
+  for argument; do
+    if [[ ${argument} == -- ]]; then
+      break
+    fi
+    if [[ ${argument} == "${flag}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 function sx::parse_arguments() {
   local -r script_file="${0}"
   local -r help=$(grep '^##?' "${script_file}" | cut -c 5-)
 
-  if [[ ${*} == *'--help'* ]]; then
-    eval "$(sx::docopts -h "${help}" : '--help')"
+  if sx::has_global_flag --help "${@}"; then
+    eval "$(sx::docopts --help "${help}" : '--help')"
     exit 0
-  elif [[ ${*} == *'--raw'* ]]; then
+  elif sx::has_global_flag --raw "${@}"; then
     local -r file_dir="$(dirname "${script_file}")"
     local -r file_name="$(basename "${script_file}")"
 
@@ -40,7 +56,7 @@ function sx::parse_arguments() {
     fi
 
     sx::log::fatal 'No such file'
-  elif [[ ${*} == *'--github'* ]]; then
+  elif sx::has_global_flag --github "${@}"; then
     local -r sphynxd="${SPHYNX_CLI_DIR#"${SPHYNX_DIR}"/}"
     local -r file_dir="$(dirname "${script_file}")"
     local -r file_name="$(basename "${script_file}")"
@@ -56,6 +72,6 @@ function sx::parse_arguments() {
     sx::os::browser::open "${url}"
     exit 0
   else
-    eval "$(sx::docopts -h "${help}" : "${@:1}")"
+    eval "$(sx::docopts --help "${help}" : "${@}")"
   fi
 }

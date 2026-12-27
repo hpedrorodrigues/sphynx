@@ -112,10 +112,6 @@ if [ -n "${CLOUDSDK_HOME:-}" ] && which zsh-defer &>/dev/null; then
     && zsh-defer source "${CLOUDSDK_HOME}/completion.zsh.inc"
 fi
 
-#|> 1Password shell plugins
-[ -s "${HOME}/.config/op/plugins.sh" ] \
-  && source "${HOME}/.config/op/plugins.sh"
-
 ### Directory shortcuts
 
 # e.g. cd ~p/sphynx

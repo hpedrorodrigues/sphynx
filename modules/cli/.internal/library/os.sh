@@ -15,7 +15,11 @@ function sx::os::is_command_available() {
     sx::log::fatal 'You must provide a command to this function'
   fi
 
-  hash "${command}" 2>/dev/null
+  if [[ ${command} == */* ]]; then
+    [[ -f ${command} && -x ${command} ]]
+  else
+    hash "${command}" 2>/dev/null
+  fi
 }
 
 function sx::os::watcher() {

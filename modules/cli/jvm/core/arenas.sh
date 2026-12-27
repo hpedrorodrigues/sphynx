@@ -176,7 +176,8 @@ function sx::jvm_command::arenas::collect() {
   local -r pid="${4}"
   local -r context="${5:-}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
 
   # shellcheck disable=SC2016  # expressions don't expand in single quotes
   local -r payload='
@@ -233,8 +234,7 @@ function sx::jvm_command::arenas::collect() {
     cat "/proc/${pid}/smaps" 2>/dev/null
   '
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "${payload}" 'sx-jvm' "${pid}" 2>/dev/null || true
 }
 
@@ -494,14 +494,14 @@ function sx::jvm_command::arenas::attach() {
   local -r gdb_container="${6}"
   local -r trim="${7:-false}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
   local -r before_file="$(sx::jvm_command::arenas::dump_path "${pid}" 'before')"
   local -r after_file="$(sx::jvm_command::arenas::dump_path "${pid}" 'after')"
 
   # Checked apart from the attach below, so a missing tool and a refused attach stop looking like
   # the same failure.
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  if ! sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${gdb_container}" -- \
+  if ! sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${gdb_container}" -- \
     sh -c 'command -v gdb' &>/dev/null; then
 
     sx::log::fatal "The image of the ephemeral container \"${gdb_container}\" ships no \"gdb\". Re-run with one that does, e.g. \"--image ghcr.io/hpedrorodrigues/gdb\"."
@@ -513,8 +513,7 @@ function sx::jvm_command::arenas::attach() {
   # tried from the target container first, where the user is the one the JVM runs as. Checking it
   # inside the batch is not an option: "gdb" reads every "-ex" as a command of its own, and an "if"
   # spread over several of them runs both of its branches.
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  if ! sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  if ! sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     sh -c "touch \"${before_file}\" && rm -f \"${before_file}\"" &>/dev/null; then
 
     sx::log::fatal "The JVM of pod \"${name}/${container}\" cannot write \"${before_file}\", and \"malloc_info\" writes to the stream before it checks it, so calling it would crash the JVM. Is the root filesystem read-only, or \"/tmp\" not writable by the user the container runs as?"
@@ -560,9 +559,8 @@ function sx::jvm_command::arenas::attach() {
 
   local output=''
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   if ! output="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${gdb_container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${gdb_container}" -- \
       gdb "${commands[@]}" 2>&1
   )"; then
 
@@ -595,19 +593,18 @@ function sx::jvm_command::arenas::malloc_info() {
   local -r context="${5:-}"
   local -r phase="${6}"
 
-  local -r context_flags="$(sx::k8s::context_flags "${context}")"
+  local context_flags
+  readarray -t context_flags < <(sx::k8s::context_flags "${context}")
   local -r remote_file="$(sx::jvm_command::arenas::dump_path "${pid}" "${phase}")"
 
   local xml
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
   xml="$(
-    sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+    sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
       cat "${remote_file}" 2>/dev/null || true
   )"
   readonly xml
 
-  # shellcheck disable=SC2086  # quote this to prevent word splitting
-  sx::k8s::cli ${context_flags} exec --namespace "${ns}" "${name}" --container "${container}" -- \
+  sx::k8s::cli "${context_flags[@]}" exec --namespace "${ns}" "${name}" --container "${container}" -- \
     rm -f "${remote_file}" &>/dev/null || true
 
   if [ -z "${xml}" ]; then
