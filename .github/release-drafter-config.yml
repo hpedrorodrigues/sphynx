@@ -26,7 +26,7 @@ categories:
     when:
       labels:
         - 'no-changelog'
-change-template: '- $TITLE (#$NUMBER)'
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
 change-title-escapes: '\<*_&'
 template: |
   ## What's changed
