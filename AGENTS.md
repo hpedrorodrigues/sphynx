@@ -69,7 +69,7 @@ The `##?` block defines both the help text and the Docopt argument parser. For e
   The docstring of that script has the full list of rules.
 - Update the help and examples when behavior changes. Update `README.md` if the change affects its
   instructions or examples. If the change affects the `sphynx` agent skill in the `workstation`
-  repository (`modules/dotfiles/.agents/skills/sphynx/SKILL.md`), report that the skill needs an
+  repository (`modules/config/agents/skills/sphynx/SKILL.md`), report that the skill needs an
   update.
 
 ## Verify changes
