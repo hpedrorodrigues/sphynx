@@ -84,3 +84,5 @@
   useConfigOnly = true
 [url "git@github.com:hpedrorodrigues/"]
   insteadOf = "my:"
+[checkout]
+  workers = 0
